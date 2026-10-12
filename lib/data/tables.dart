@@ -1,0 +1,187 @@
+import 'package:drift/drift.dart';
+
+// Skema mengikuti PRD. Semua PK = UUID teks, uang = INTEGER rupiah,
+// waktu = epoch ms UTC, business_date = YYYY-MM-DD (WIB).
+
+class Users extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get role => text()(); // owner | cashier
+  TextColumn get pinHash => text()();
+  TextColumn get pinSalt => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Products extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()(); // single | bundle
+  TextColumn get name => text()();
+  IntColumn get price => integer()();
+  TextColumn get photoPath => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_flavors_product_active', columns: {#productId, #isActive})
+class Flavors extends Table {
+  TextColumn get id => text()();
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get name => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class BundleItems extends Table {
+  TextColumn get bundleId => text().references(Products, #id)();
+  TextColumn get productId => text().references(Products, #id)();
+  IntColumn get qty => integer()();
+
+  @override
+  Set<Column> get primaryKey => {bundleId, productId};
+}
+
+class Shifts extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text().references(Users, #id)();
+  IntColumn get openedAt => integer()();
+  IntColumn get closedAt => integer().nullable()();
+  IntColumn get openingCash => integer()();
+  IntColumn get expectedCash => integer().nullable()();
+  IntColumn get countedCash => integer().nullable()();
+  IntColumn get cashDifference => integer().nullable()();
+  TextColumn get status => text()(); // open | closed
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_sales_business_date', columns: {#businessDate})
+@TableIndex(name: 'idx_sales_shift', columns: {#shiftId})
+@TableIndex(name: 'idx_sales_status', columns: {#status})
+class Sales extends Table {
+  TextColumn get id => text()();
+  TextColumn get receiptNo => text().unique()();
+  TextColumn get shiftId => text().references(Shifts, #id)();
+  TextColumn get cashierId => text().references(Users, #id)();
+  TextColumn get deviceId => text()();
+  TextColumn get businessDate => text()();
+  IntColumn get createdAt => integer()();
+  IntColumn get subtotal => integer()();
+  IntColumn get discountAmount => integer().withDefault(const Constant(0))();
+  IntColumn get total => integer()();
+  TextColumn get status => text()(); // completed | voided
+  TextColumn get voidReason => text().nullable()();
+  TextColumn get voidedBy => text().nullable()();
+  IntColumn get voidedAt => integer().nullable()();
+  TextColumn get note => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_sale_items_sale', columns: {#saleId})
+class SaleItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get saleId => text().references(Sales, #id)();
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get productName => text()();
+  IntColumn get unitPrice => integer()();
+  IntColumn get qty => integer()();
+  IntColumn get lineTotal => integer()();
+  TextColumn get note => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_sif_sale_item', columns: {#saleItemId})
+@TableIndex(name: 'idx_sif_flavor', columns: {#flavorId})
+class SaleItemFlavors extends Table {
+  TextColumn get id => text()();
+  TextColumn get saleItemId => text().references(SaleItems, #id)();
+  TextColumn get flavorId => text().references(Flavors, #id)();
+  TextColumn get flavorName => text()(); // salinan, mis. "Topping Oreo"
+  IntColumn get qty => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_payments_sale', columns: {#saleId})
+class Payments extends Table {
+  TextColumn get id => text()();
+  TextColumn get saleId => text().references(Sales, #id)();
+  TextColumn get method => text()(); // cash | qris
+  IntColumn get amount => integer()();
+  IntColumn get cashReceived => integer().nullable()();
+  IntColumn get changeAmount => integer().nullable()();
+  TextColumn get reference => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Hanya ditambah, tidak pernah ditimpa. Stok terjual dihitung dari penjualan.
+@TableIndex(name: 'idx_stock_days_flavor_date', columns: {#flavorId, #businessDate})
+class StockDays extends Table {
+  TextColumn get id => text()();
+  TextColumn get flavorId => text().references(Flavors, #id)();
+  TextColumn get businessDate => text()();
+  IntColumn get producedQty => integer().withDefault(const Constant(0))();
+  IntColumn get leftoverQty => integer().nullable()();
+  TextColumn get deviceId => text()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class AuditLog extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text().nullable()();
+  TextColumn get action => text()();
+  TextColumn get entity => text()();
+  TextColumn get entityId => text().nullable()();
+  TextColumn get detail => text().nullable()(); // JSON teks
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class SyncOutbox extends Table {
+  TextColumn get id => text()();
+  TextColumn get entity => text()();
+  TextColumn get entityId => text()();
+  TextColumn get operation => text()(); // upsert | delete
+  TextColumn get payload => text()();
+  IntColumn get createdAt => integer()();
+  IntColumn get syncedAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Pengaturan lokal per perangkat: device_id, device_role (cashier | stock).
+class AppSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
