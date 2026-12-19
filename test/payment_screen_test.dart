@@ -146,7 +146,7 @@ void main() {
         ]).withNote('Dibungkus'),
         payment: const PaymentInput.cash(30000),
       );
-      return receiptText(await shop.sales.receiptOf(id));
+      return receiptText(await shop.sales.receiptOf(id, viewer: shop.sari));
     });
     expect(
       text.replaceAll('\u00a0', ' ').replaceFirst(RegExp('No. .*'), 'No. X'),

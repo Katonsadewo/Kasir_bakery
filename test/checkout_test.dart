@@ -43,7 +43,7 @@ void main() {
         payment: const PaymentInput.cash(50000));
     expect(id, cart.id);
 
-    final receipt = await shop.sales.receiptOf(id);
+    final receipt = await shop.sales.receiptOf(id, viewer: shop.sari);
     expect(receipt.storeName, 'Toko Donat');
     expect(receipt.cashierName, 'Sari');
     expect(receipt.sale.total, 37000);
@@ -67,13 +67,13 @@ void main() {
     await expectNothingSaved();
     final id = await shop.sell([shop.single('Topping Oreo', 1)],
         payment: const PaymentInput.cash(9000));
-    expect((await shop.sales.receiptOf(id)).payment.changeAmount, 0);
+    expect((await shop.sales.receiptOf(id, viewer: shop.sari)).payment.changeAmount, 0);
   });
 
   test('QRIS tanpa uang diterima; referensi kosong tidak disimpan', () async {
     final id = await shop.sell([shop.single('Topping Oreo', 1)],
         payment: const PaymentInput.qris(reference: ' '));
-    final payment = (await shop.sales.receiptOf(id)).payment;
+    final payment = (await shop.sales.receiptOf(id, viewer: shop.sari)).payment;
     expect(payment.method, 'qris');
     expect(payment.amount, 9000);
     expect(payment.cashReceived, isNull);
@@ -96,7 +96,7 @@ void main() {
       }
       await shop.produce(picks);
       final id = await shop.sell([shop.bundle(name, picks)]);
-      expect((await shop.sales.receiptOf(id)).sale.total, price, reason: name);
+      expect((await shop.sales.receiptOf(id, viewer: shop.sari)).sale.total, price, reason: name);
     }
   });
 
@@ -159,8 +159,9 @@ void main() {
 
   test('nomor struk berurutan dan mulai lagi tiap hari', () async {
     Future<String> receiptNo() async =>
-        (await shop.sales.receiptOf(await shop.sell(
-                [shop.single('Topping Oreo', 1)])))
+        (await shop.sales.receiptOf(
+                await shop.sell([shop.single('Topping Oreo', 1)]),
+                viewer: shop.sari))
             .sale
             .receiptNo;
     final code = (await shop.settings.deviceId()).substring(0, 3).toUpperCase();
@@ -186,7 +187,11 @@ void main() {
     }
     final open = await shop.shifts.watchOpenShift().first;
     await shop.shifts.closeShift(
-        actor: shop.sari, shiftId: open!.shift.id, countedCash: 100000);
+        actor: shop.sari,
+        shiftId: open!.shift.id,
+        countedCash: 100000,
+        leftovers:
+            shop.counts({for (final name in shop.flavors.keys) name: 10}));
     await expectLater(
         shop.sell([shop.single('Topping Oreo', 1)]), throwsApp('shift'));
     await expectNothingSaved();
@@ -234,7 +239,7 @@ void main() {
     await db.update(db.products).write(
         const ProductsCompanion(name: Value('Baru'), price: Value(1)));
     await db.update(db.flavors).write(const FlavorsCompanion(name: Value('Baru')));
-    final item = (await shop.sales.receiptOf(id)).items.single;
+    final item = (await shop.sales.receiptOf(id, viewer: shop.sari)).items.single;
     expect(item.item.productName, 'Donat Topping');
     expect(item.item.unitPrice, 9000);
     expect(item.item.lineTotal, 9000);

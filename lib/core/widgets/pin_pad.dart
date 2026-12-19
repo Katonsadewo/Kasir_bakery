@@ -30,6 +30,8 @@ class _PinPadState extends State<PinPad> {
   }
 
   Future<void> _submit() async {
+    // Ketukan kedua sebelum layar digambar ulang diabaikan.
+    if (_busy) return;
     final pin = _pin;
     setState(() => _busy = true);
     try {

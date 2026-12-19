@@ -110,7 +110,7 @@ void main() {
   testWidgets('beranda pemilik shift dan penanda pesanan', (tester) async {
     final app = await AppTester.start(tester, stock: {'Klasik Original': 1});
     expect(find.text('Stok hari ini'), findsOneWidget);
-    expect(find.text('Nama toko di struk'), findsNothing);
+    expect(find.text('Laporan harian'), findsNothing);
     expect(find.text('Ada pesanan belum dibayar'), findsNothing);
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
@@ -121,17 +121,13 @@ void main() {
     await app.close();
   });
 
-  testWidgets('beranda owner: tanpa jualan di shift kasir, ganti nama toko',
+  testWidgets('beranda owner: tanpa jualan di shift kasir',
       (tester) async {
     final app = await AppTester.start(tester, asOwner: true);
     expect(find.text('Mulai jualan'), findsNothing);
     expect(find.text('Tutup shift'), findsOneWidget);
     expect(find.text('Stok hari ini'), findsOneWidget);
-    expect(find.text('Toko Donat'), findsOneWidget);
-    await app.tapText('Nama toko di struk');
-    await app.type(find.byType(TextField), 'Donat Enak');
-    await app.tapText('Simpan');
-    expect(find.text('Donat Enak'), findsOneWidget);
+    expect(find.text('Laporan harian'), findsOneWidget);
     await app.close();
   });
 
@@ -153,7 +149,9 @@ void main() {
 
     await app.tapText('Kosongkan pesanan');
     await app.tapText('Kosongkan');
-    await app.type(find.byType(TextField), '100000');
+    await app.type(find.byType(TextField).first, '100000');
+    expect(isEnabled(tester, 'Lanjut'), isFalse);
+    await app.type(inputOf('Klasik Original'), '2');
     await app.tapText('Lanjut');
     await app.tap(find.widgetWithText(FilledButton, 'Tutup shift'));
     expect(find.byType(CloseShiftScreen), findsNothing);

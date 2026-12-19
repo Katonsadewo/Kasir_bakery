@@ -16,7 +16,7 @@ Aplikasi kasir (POS) untuk satu toko donat/bomboloni di Jakarta. Android dulu (H
 PRD: "PRD Aplikasi Kasir Donat (MVP)" (Claude Docs, artifact 21e9ff7e-dafd-477f-abdb-0336b964b181). Skema ada di `lib/data/tables.dart`, data awal di `lib/data/seed.dart`.
 
 ## Urutan pengerjaan
-1 kerangka+DB+seed (selesai) · 2 login PIN + shift · 3 layar kasir, bayar, struk · 4 stok, peran perangkat, laporan · 5 sinkron Supabase.
+1 kerangka+DB+seed (selesai) · 2 login PIN + shift (selesai) · 3 layar kasir, bayar, struk (selesai) · 4 stok, peran perangkat, laporan (selesai) · 4b kelola menu dan harga · 5 sinkron Supabase.
 
 ## Cara kerja
 - Setiap perubahan skema Drift: naikkan `schemaVersion` + tulis migrasi + tes.

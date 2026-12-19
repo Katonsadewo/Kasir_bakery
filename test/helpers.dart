@@ -1,9 +1,12 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/app_exception.dart';
 import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
+import 'package:kasir_donat/data/repositories/device_repository.dart';
+import 'package:kasir_donat/data/repositories/report_repository.dart';
 import 'package:kasir_donat/data/repositories/sales_repository.dart';
 import 'package:kasir_donat/data/repositories/settings_repository.dart';
 import 'package:kasir_donat/data/repositories/shift_repository.dart';
@@ -23,7 +26,9 @@ class TestShop {
   late final shifts = ShiftRepository(db, clock: () => now);
   late final stock = StockRepository(db, clock: () => now);
   late final sales = SalesRepository(db, clock: () => now);
+  late final reports = ReportRepository(db);
   late final settings = SettingsRepository(db);
+  late final device = DeviceRepository(db, clock: () => now);
   late final User owner, sari;
   late final Map<String, Product> products;
 
@@ -50,7 +55,7 @@ class TestShop {
 
   Future<void> produce(Map<String, int> changes) => stock.addProduction(
         actor: owner,
-        changes: changes.map((name, qty) => MapEntry(flavors[name]!.id, qty)),
+        changes: counts(changes),
       );
 
   Future<StockLevel> level(String flavor) async =>
@@ -92,9 +97,47 @@ class TestShop {
   Future<String> sell(
     List<CartLine> lines, {
     PaymentInput payment = const PaymentInput.qris(),
+    User? cashier,
   }) =>
-      sales.checkout(cashier: sari, cart: cart(lines), payment: payment);
+      sales.checkout(
+          cashier: cashier ?? sari, cart: cart(lines), payment: payment);
+
+  /// Nama lengkap rasa -> jumlah menjadi id rasa -> jumlah.
+  Map<String, int> counts(Map<String, int> byName) =>
+      byName.map((name, qty) => MapEntry(flavors[name]!.id, qty));
+
+  Future<User> addCashier(String name, String pin) =>
+      auth.addUser(actor: owner, name: name, role: roleCashier, pin: pin);
+
+  /// Void yang benar bila tidak ada yang diganti.
+  Future<void> voidSale(
+    String saleId, {
+    User? actor,
+    User? approver,
+    String pin = '1234',
+    String reason = 'Salah input',
+  }) =>
+      sales.voidSale(
+        actor: actor ?? sari,
+        saleId: saleId,
+        ownerId: (approver ?? owner).id,
+        pin: pin,
+        reason: reason,
+      );
+
+  /// Langsung di database, melewati aturan ganti peran.
+  Future<void> forceRole(DeviceRole role) =>
+      (db.update(db.appSettings)..where((t) => t.key.equals('device_role')))
+          .write(AppSettingsCompanion(value: Value(role.name)));
+
+  Future<List<AuditLogData>> audit(String action) => (db.select(db.auditLog)
+        ..where((t) => t.action.equals(action)))
+      .get();
 }
+
+/// Epoch ms untuk jam WIB di bulan Desember 2026.
+int wib(int day, int hour, [int minute = 0]) =>
+    DateTime.utc(2026, 12, day, hour - 7, minute).millisecondsSinceEpoch;
 
 /// AppException yang pesannya memuat [text].
 Matcher throwsApp([String text = '']) => throwsA(

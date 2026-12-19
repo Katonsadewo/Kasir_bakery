@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/info_card.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/stock_repository.dart';
@@ -110,21 +112,11 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                     ? const CircularProgressIndicator()
                     : Text(messageOf(error)))
             : _body(menu, levels),
-        // Padding ikut keyboard supaya tombol simpan tidak tertutup.
-        bottomNavigationBar: Padding(
-          padding:
-              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          child: SafeArea(
-            minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: FilledButton(
-              onPressed: _busy || _filled(_mode).isEmpty ? null : _save,
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56)),
-              child: Text(_mode == _Mode.correction
-                  ? 'Simpan koreksi'
-                  : 'Simpan produksi'),
-            ),
-          ),
+        bottomNavigationBar: BottomAction(
+          label: _mode == _Mode.correction
+              ? 'Simpan koreksi'
+              : 'Simpan produksi',
+          onPressed: _busy || _filled(_mode).isEmpty ? null : _save,
         ),
       ),
     );
@@ -140,7 +132,11 @@ class _StockScreenState extends ConsumerState<StockScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (widget.firstProduction) ...[
-              const _FirstProductionInfo(),
+              const InfoCard(
+                'Shift sudah dibuka, tetapi produksi hari ini belum diisi. '
+                'Rasa dengan stok 0 tidak bisa dijual. Kalau belum ada, isi '
+                'nanti lewat menu Stok hari ini.',
+              ),
               const SizedBox(height: 16),
             ],
             SegmentedButton<_Mode>(
@@ -185,28 +181,6 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                 ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FirstProductionInfo extends StatelessWidget {
-  const _FirstProductionInfo();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      color: colors.tertiaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          'Shift sudah dibuka, tetapi produksi hari ini belum diisi. Rasa '
-          'dengan stok 0 tidak bisa dijual. Kalau belum ada, isi nanti lewat '
-          'menu Stok hari ini.',
-          style: TextStyle(color: colors.onTertiaryContainer),
         ),
       ),
     );

@@ -7,6 +7,8 @@ import '../core/time.dart';
 import 'app_database.dart';
 import 'cart_provider.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/device_repository.dart';
+import 'repositories/report_repository.dart';
 import 'repositories/sales_repository.dart';
 import 'repositories/settings_repository.dart';
 import 'repositories/shift_repository.dart';
@@ -34,6 +36,17 @@ final shiftRepositoryProvider =
           waitForCart: () => ref.read(cartProvider.notifier).settled(),
         ));
 
+final deviceRepositoryProvider =
+    Provider<DeviceRepository>((ref) => DeviceRepository(
+          ref.watch(databaseProvider),
+          clock: ref.watch(clockProvider),
+          waitForCart: () => ref.read(cartProvider.notifier).settled(),
+        ));
+
+/// Peran perangkat ini: kasir atau stok.
+final deviceRoleProvider = StreamProvider<DeviceRole>(
+    (ref) => ref.watch(deviceRepositoryProvider).watchRole());
+
 final stockRepositoryProvider = Provider<StockRepository>((ref) =>
     StockRepository(ref.watch(databaseProvider),
         clock: ref.watch(clockProvider)));
@@ -41,6 +54,9 @@ final stockRepositoryProvider = Provider<StockRepository>((ref) =>
 final salesRepositoryProvider = Provider<SalesRepository>((ref) =>
     SalesRepository(ref.watch(databaseProvider),
         clock: ref.watch(clockProvider)));
+
+final reportRepositoryProvider = Provider<ReportRepository>(
+    (ref) => ReportRepository(ref.watch(databaseProvider)));
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
     (ref) => SettingsRepository(ref.watch(databaseProvider)));
@@ -62,9 +78,33 @@ final todayStockProvider = StreamProvider<Map<String, StockLevel>>((ref) => ref
     .watch(stockRepositoryProvider)
     .watchLevels(ref.watch(businessDateProvider)));
 
-/// Struk satu transaksi, berdasarkan id transaksi.
-final receiptProvider = FutureProvider.autoDispose.family<Receipt, String>(
-    (ref, saleId) => ref.watch(salesRepositoryProvider).receiptOf(saleId));
+/// Laporan satu tanggal bisnis, khusus owner. Ikut berubah bila datanya
+/// berubah.
+final dailyReportProvider =
+    StreamProvider.autoDispose.family<DailyReport, String>((ref, businessDate) {
+  final user = ref.watch(sessionProvider);
+  if (user == null) return const Stream.empty();
+  return ref
+      .watch(reportRepositoryProvider)
+      .watchDaily(actor: user, businessDate: businessDate);
+});
+
+/// Transaksi hari ini dan dari shift yang masih terbuka, terbaru lebih dulu.
+/// Owner melihat semua, kasir hanya shift miliknya.
+final todaySalesProvider = StreamProvider.autoDispose<List<SaleSummary>>((ref) {
+  final user = ref.watch(sessionProvider);
+  if (user == null) return const Stream.empty();
+  return ref.watch(salesRepositoryProvider).watchSales(
+      viewer: user, businessDate: ref.watch(businessDateProvider));
+});
+
+/// Struk satu transaksi, berdasarkan id transaksi. Ikut berubah setelah void.
+final receiptProvider =
+    StreamProvider.autoDispose.family<Receipt, String>((ref, saleId) {
+  final user = ref.watch(sessionProvider);
+  if (user == null) return const Stream.empty();
+  return ref.watch(salesRepositoryProvider).watchReceipt(saleId, viewer: user);
+});
 
 final storeNameProvider = StreamProvider<String>(
     (ref) => ref.watch(settingsRepositoryProvider).watchStoreName());
@@ -73,8 +113,19 @@ final storeNameProvider = StreamProvider<String>(
 final usersProvider =
     StreamProvider<List<User>>((ref) => ref.watch(authRepositoryProvider).watchUsers());
 
+/// Owner aktif, untuk memilih siapa yang menyetujui dengan PIN.
+final activeOwnersProvider = Provider<List<User>>((ref) => [
+      for (final user in ref.watch(usersProvider).valueOrNull ?? const <User>[])
+        if (user.isOwner && user.isActive) user,
+    ]);
+
 final openShiftProvider = StreamProvider<ShiftWithUser?>(
     (ref) => ref.watch(shiftRepositoryProvider).watchOpenShift());
+
+/// Rasa yang sisanya wajib diisi saat menutup shift [shiftId].
+final flavorsToCountProvider = FutureProvider.autoDispose
+    .family<List<FlavorName>, String>((ref, shiftId) =>
+        ref.watch(shiftRepositoryProvider).flavorsToCount(shiftId));
 
 final shiftHistoryProvider = StreamProvider.autoDispose<List<ShiftWithUser>>((ref) {
   final user = ref.watch(sessionProvider);

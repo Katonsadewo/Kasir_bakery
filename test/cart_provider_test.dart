@@ -44,6 +44,7 @@ void main() {
             actor: actor,
             shiftId: (await shop.shifts.watchOpenShift().first)!.shift.id,
             countedCash: 0,
+            leftovers: shop.counts({'Topping Oreo': 5, 'Topping Keju': 5}),
           );
 
   BundleSelection oreos(int qty) => BundleSelection(

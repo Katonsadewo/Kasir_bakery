@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasir_donat/core/format.dart';
+import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
 import 'package:kasir_donat/features/cashier/cashier_screen.dart';
@@ -29,6 +30,9 @@ class AppTester {
     bool asOwner = false,
     Size size = phone,
     double textScale = 1,
+    Future<void> Function(TestShop shop)? arrange,
+    List<Override> overrides = const [],
+    bool settle = true,
   }) async {
     WidgetController.hitTestWarningShouldBeFatal = true;
     await initializeDateFormatting('id_ID');
@@ -38,6 +42,7 @@ class AppTester {
         await shop.shifts.openShift(user: shop.sari, openingCash: 100000);
       }
       if (stock.isNotEmpty) await shop.produce(stock);
+      await arrange?.call(shop);
       return shop;
     }))!;
 
@@ -50,6 +55,7 @@ class AppTester {
     final container = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(shop.db),
       clockProvider.overrideWithValue(() => shop.now),
+      ...overrides,
     ]);
     container
         .read(sessionProvider.notifier)
@@ -57,7 +63,7 @@ class AppTester {
     final app = AppTester._(tester, shop, container);
     await tester.pumpWidget(UncontrolledProviderScope(
         container: container, child: const KasirDonatApp()));
-    await app.settle();
+    if (settle) await app.settle();
     return app;
   }
 
@@ -95,6 +101,32 @@ class AppTester {
 
   Future<void> type(Finder finder, String text) async {
     await tester.enterText(finder, text);
+    await settle();
+  }
+
+  /// Mengetik [pin] di PinPad lalu menekan OK.
+  Future<void> typePin(String pin) async {
+    for (final digit in pin.split('')) {
+      await tap(find.widgetWithText(FilledButton, digit));
+    }
+    await tapText('OK');
+  }
+
+  /// Mengunci aplikasi seperti kunci otomatis.
+  Future<void> lock() async {
+    container.read(sessionProvider.notifier).lock();
+    await settle();
+  }
+
+  /// Mengunci, lalu masuk sebagai [user].
+  Future<void> switchTo(User user) async {
+    await lock();
+    container.read(sessionProvider.notifier).start(user);
+    await settle();
+  }
+
+  Future<void> back() async {
+    await tester.binding.handlePopRoute();
     await settle();
   }
 

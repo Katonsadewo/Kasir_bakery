@@ -39,7 +39,8 @@ const seedBundles = <(String, int, List<(String, int)>)>[
   ('Paket Topping + Bomboloni Premium', 59000, [('Donat Topping', 3), ('Bomboloni Premium', 3)]),
 ];
 
-/// Mengisi menu awal. Dipanggil sekali saat database pertama dibuat.
+/// Mengisi menu awal. Dipanggil sekali saat database pertama dibuat. Id menu
+/// tetap (lihat [menuId]), sedangkan device_id acak per perangkat.
 Future<void> seedInitialData(AppDatabase db) async {
   final now = nowMs();
   final singleIds = <String, String>{};
@@ -47,7 +48,7 @@ Future<void> seedInitialData(AppDatabase db) async {
   await db.transaction(() async {
     var order = 0;
     for (final (name, price) in seedSingles) {
-      final id = newId();
+      final id = menuId('single', name);
       singleIds[name] = id;
       await db.into(db.products).insert(ProductsCompanion.insert(
             id: id,
@@ -61,7 +62,8 @@ Future<void> seedInitialData(AppDatabase db) async {
       var f = 0;
       for (final flavor in seedFlavors[name]!) {
         await db.into(db.flavors).insert(FlavorsCompanion.insert(
-              id: newId(),
+              // Jenisnya ikut, karena "Lotus" ada di dua jenis.
+              id: menuId('flavor', '$name/$flavor'),
               productId: id,
               name: flavor,
               sortOrder: Value(f++),
@@ -72,7 +74,7 @@ Future<void> seedInitialData(AppDatabase db) async {
     }
 
     for (final (name, price, items) in seedBundles) {
-      final id = newId();
+      final id = menuId('bundle', name);
       await db.into(db.products).insert(ProductsCompanion.insert(
             id: id,
             kind: 'bundle',

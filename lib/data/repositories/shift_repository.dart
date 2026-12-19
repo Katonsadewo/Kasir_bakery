@@ -7,7 +7,9 @@ import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
+import 'device_repository.dart';
 import 'settings_repository.dart';
+import 'stock_repository.dart';
 
 class ShiftWithUser {
   const ShiftWithUser(this.shift, this.user);
@@ -39,10 +41,12 @@ class ShiftRepository {
     int Function() clock = nowMs,
     Future<void> Function()? waitForCart,
   })  : _now = clock,
-        _waitForCart = waitForCart;
+        _waitForCart = waitForCart,
+        _stock = StockRepository(_db, clock: clock);
 
   final AppDatabase _db;
   final int Function() _now;
+  final StockRepository _stock;
 
   /// Menunggu perubahan keranjang yang masih disimpan, supaya pemeriksaan
   /// keranjang di [closeShift] memakai isi terakhir.
@@ -68,13 +72,7 @@ class ShiftRepository {
     return _db.transaction(() async {
       if (openingCash < 0) throw const AppException('Modal kas tidak boleh minus.');
 
-      final role = await (_db.select(_db.appSettings)
-            ..where((t) => t.key.equals('device_role')))
-          .getSingle();
-      if (role.value != 'cashier') {
-        throw const AppException(
-            'Perangkat ini sedang menjadi perangkat stok, jadi tidak bisa membuka shift.');
-      }
+      await DeviceRepository(_db).requireCashier('membuka shift');
 
       final open = await (_joined()..where(_db.shifts.status.equals('open'))).get();
       if (open.isNotEmpty) {
@@ -124,13 +122,22 @@ class ShiftRepository {
     );
   }
 
+  /// Rasa yang sisanya wajib diisi saat menutup shift ini, dalam urutan menu.
+  /// Tanggalnya mengikuti saat shift dibuka, walau ditutup lewat tengah malam.
+  Future<List<FlavorName>> flavorsToCount(String shiftId) async =>
+      _stock.producedFlavors(
+          businessDateOf((await _shiftById(shiftId)).openedAt));
+
   /// Selisih = hitungan kasir - kas yang diharapkan. Kasir hanya bisa menutup
   /// shift miliknya; owner bisa menutup shift siapa saja (misal kasir lupa).
   /// Siapa pun yang menutup, keranjang harus kosong dulu.
+  ///
+  /// [leftovers] = sisa per id rasa, tepat untuk rasa dari [flavorsToCount].
   Future<Shift> closeShift({
     required User actor,
     required String shiftId,
     required int countedCash,
+    Map<String, int> leftovers = const {},
   }) async {
     await _waitForCart?.call();
     return _db.transaction(() async {
@@ -147,6 +154,9 @@ class ShiftRepository {
             'Masih ada pesanan yang belum dibayar. Selesaikan atau kosongkan dulu.');
       }
 
+      await _stock.addLeftovers(
+          businessDate: businessDateOf(shift.openedAt), leftovers: leftovers);
+
       final expected = (await summaryOf(shiftId)).expectedCash;
       final difference = countedCash - expected;
       await (_db.update(_db.shifts)..where((t) => t.id.equals(shiftId))).write(
@@ -162,6 +172,7 @@ class ShiftRepository {
         'expected_cash': expected,
         'counted_cash': countedCash,
         'cash_difference': difference,
+        'leftovers': leftovers,
       });
       return _shiftById(shiftId);
     });

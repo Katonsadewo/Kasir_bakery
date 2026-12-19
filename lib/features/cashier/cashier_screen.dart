@@ -2,15 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/breakpoints.dart';
 import '../../data/providers.dart';
 import '../stock/stock_screen.dart';
 import 'bundle_tab.dart';
 import 'cart_panel.dart';
 import 'flavor_grid.dart';
 import 'menu_groups.dart';
-
-/// Mulai lebar ini menu dan keranjang tampil berdampingan.
-const twoPaneWidth = 720.0;
 
 class CashierScreen extends ConsumerWidget {
   const CashierScreen({super.key});

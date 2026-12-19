@@ -49,7 +49,7 @@ class AuthRepository {
     required String pin,
   }) {
     return _db.transaction(() async {
-      await _requireOwner(actor);
+      await requireOwner(actor.id);
       return _insertUser(name: name, role: role, pin: pin, actorId: actor.id);
     });
   }
@@ -61,7 +61,7 @@ class AuthRepository {
     required String pin,
   }) {
     return _db.transaction(() async {
-      if (actor.id != userId) await _requireOwner(actor);
+      if (actor.id != userId) await requireOwner(actor.id);
       _checkPin(pin);
       final salt = newPinSalt();
       await (_db.update(_db.users)..where((t) => t.id.equals(userId))).write(
@@ -82,7 +82,7 @@ class AuthRepository {
     required bool active,
   }) {
     return _db.transaction(() async {
-      await _requireOwner(actor);
+      await requireOwner(actor.id);
       if (!active) {
         if (actor.id == userId) {
           throw const AppException('Akun yang sedang dipakai tidak bisa dinonaktifkan.');
@@ -106,29 +106,73 @@ class AuthRepository {
   /// Mengembalikan pengguna bila PIN benar. Setelah 5 kali salah, login
   /// pengguna itu dikunci 30 detik; hitungannya tetap ada walau aplikasi ditutup.
   Future<User> login({required String userId, required String pin}) async {
+    // Dalam transaksi supaya percobaan yang bersamaan tetap terhitung satu per
+    // satu. Penolakan dikembalikan, bukan dilempar di dalam transaksi, karena
+    // itu akan membatalkan hitungan PIN salahnya.
+    final (user, rejection) =
+        await _db.transaction(() => _tryPin(userId, pin));
+    if (rejection != null) throw AppException(rejection);
+    return user;
+  }
+
+  /// Persetujuan owner (void, ganti peran) tanpa mengganti sesi. Aturan kunci
+  /// dan hitungan PIN salahnya sama dengan [login].
+  ///
+  /// Jangan dipanggil di dalam transaksi: bila transaksi itu batal, hitungan
+  /// PIN salah ikut hilang dan PIN bisa ditebak tanpa batas.
+  Future<User> verifyOwnerPin({
+    required String ownerId,
+    required String pin,
+  }) async {
+    await requireOwner(ownerId);
+    return login(userId: ownerId, pin: pin);
+  }
+
+  /// Data terbaru pengguna; melempar bila nonaktif.
+  Future<User> requireActive(String userId) async {
     final user = await _userById(userId);
     if (!user.isActive) throw const AppException('Pengguna ini sudah nonaktif.');
+    return user;
+  }
+
+  /// Memeriksa ke database, bukan ke data sesi yang bisa sudah basi.
+  Future<User> requireOwner(String userId) async {
+    final user = await _userById(userId);
+    if (!user.isOwner || !user.isActive) {
+      throw const AppException('Hanya owner yang boleh melakukan ini.');
+    }
+    return user;
+  }
+
+  Future<(User, String? rejection)> _tryPin(String userId, String pin) async {
+    final user = await requireActive(userId);
 
     final (wrong, lockedUntil) = await _readWrongPins(userId);
     final now = _now();
     if (lockedUntil > now) {
       final seconds = ((lockedUntil - now) / 1000).ceil();
-      throw AppException('Terlalu banyak PIN salah. Coba lagi dalam $seconds detik.');
+      return (
+        user,
+        'Terlalu banyak PIN salah. Coba lagi dalam $seconds detik.',
+      );
     }
 
     if (verifyPin(pin, user.pinSalt, user.pinHash)) {
       await _clearWrongPins(userId);
-      return user;
+      return (user, null);
     }
 
     if (wrong + 1 >= maxWrongPins) {
       await _writeWrongPins(userId, 0, now + lockDuration.inMilliseconds);
       await _audit(userId, 'login_locked', userId);
-      throw AppException(
-          'PIN salah $maxWrongPins kali. Coba lagi dalam ${lockDuration.inSeconds} detik.');
+      return (
+        user,
+        'PIN salah $maxWrongPins kali. '
+            'Coba lagi dalam ${lockDuration.inSeconds} detik.',
+      );
     }
     await _writeWrongPins(userId, wrong + 1, 0);
-    throw const AppException('PIN salah.');
+    return (user, 'PIN salah.');
   }
 
   Future<User> _insertUser({
@@ -172,13 +216,6 @@ class AuthRepository {
     final taken = users.any((u) =>
         u.id != exceptId && u.name.toLowerCase() == name.toLowerCase());
     if (taken) throw AppException('Nama "$name" sudah dipakai.');
-  }
-
-  Future<void> _requireOwner(User actor) async {
-    final fresh = await _userById(actor.id);
-    if (!fresh.isOwner || !fresh.isActive) {
-      throw const AppException('Hanya owner yang boleh melakukan ini.');
-    }
   }
 
   Future<User> _userById(String id) async {

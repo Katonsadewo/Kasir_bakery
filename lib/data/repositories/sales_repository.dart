@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../core/app_exception.dart';
@@ -5,8 +7,35 @@ import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../../domain/cart.dart';
 import '../app_database.dart';
+import 'auth_repository.dart';
+import 'device_repository.dart';
 import 'settings_repository.dart';
 import 'stock_repository.dart';
+
+/// Satu transaksi di daftar riwayat atau laporan.
+class SaleSummary {
+  const SaleSummary({
+    required this.sale,
+    required this.payment,
+    required this.cashierName,
+    required this.shift,
+    required this.voidApprovedBy,
+  });
+
+  final Sale sale;
+  final Payment payment;
+  final String cashierName;
+  final Shift shift;
+
+  /// Nama owner yang menyetujui void; null bila tidak divoid.
+  final String? voidApprovedBy;
+
+  bool get isVoided => sale.status == 'voided';
+  bool get isShiftOpen => shift.status == 'open';
+
+  /// Void hanya selama shift transaksinya masih terbuka.
+  bool get canVoid => !isVoided && isShiftOpen;
+}
 
 class ReceiptItem {
   const ReceiptItem(this.item, this.flavors, {required this.isBundle});
@@ -19,29 +48,82 @@ class ReceiptItem {
 class Receipt {
   const Receipt({
     required this.storeName,
-    required this.sale,
-    required this.cashierName,
+    required this.summary,
     required this.items,
-    required this.payment,
   });
 
   final String storeName;
-  final Sale sale;
-  final String cashierName;
+  final SaleSummary summary;
   final List<ReceiptItem> items;
-  final Payment payment;
+
+  Sale get sale => summary.sale;
+  Payment get payment => summary.payment;
+  String get cashierName => summary.cashierName;
+
+  /// Null bila transaksinya tidak divoid.
+  ReceiptVoid? get voided => summary.isVoided
+      ? ReceiptVoid(
+          reason: sale.voidReason!,
+          approvedBy: summary.voidApprovedBy!,
+          at: sale.voidedAt!,
+        )
+      : null;
+}
+
+class ReceiptVoid {
+  const ReceiptVoid({
+    required this.reason,
+    required this.approvedBy,
+    required this.at,
+  });
+
+  final String reason;
+
+  /// Nama owner yang menyetujui.
+  final String approvedBy;
+
+  /// Epoch ms UTC.
+  final int at;
+}
+
+/// Transaksi beserta pembayaran, kasir, shift, dan penyetuju void; terbaru
+/// lebih dulu. Pembatasan hak akses menjadi tugas pemanggil.
+Selectable<SaleSummary> saleSummaries(AppDatabase db, Expression<bool> where) {
+  final approver = db.alias(db.users, 'approver');
+  final query = db.select(db.sales).join([
+    innerJoin(db.payments, db.payments.saleId.equalsExp(db.sales.id)),
+    innerJoin(db.users, db.users.id.equalsExp(db.sales.cashierId)),
+    innerJoin(db.shifts, db.shifts.id.equalsExp(db.sales.shiftId)),
+    leftOuterJoin(approver, approver.id.equalsExp(db.sales.voidedBy)),
+  ])
+    ..where(where)
+    ..orderBy([
+      OrderingTerm.desc(db.sales.createdAt),
+      OrderingTerm.desc(db.sales.rowId),
+    ]);
+  return query.map((row) => SaleSummary(
+        sale: row.readTable(db.sales),
+        payment: row.readTable(db.payments),
+        cashierName: row.readTable(db.users).name,
+        shift: row.readTable(db.shifts),
+        voidApprovedBy: row.readTableOrNull(approver)?.name,
+      ));
 }
 
 class SalesRepository {
   SalesRepository(this._db, {int Function() clock = nowMs})
       : _now = clock,
         _stock = StockRepository(_db, clock: clock),
-        _settings = SettingsRepository(_db);
+        _settings = SettingsRepository(_db),
+        _auth = AuthRepository(_db, clock: clock),
+        _device = DeviceRepository(_db);
 
   final AppDatabase _db;
   final int Function() _now;
   final StockRepository _stock;
   final SettingsRepository _settings;
+  final AuthRepository _auth;
+  final DeviceRepository _device;
 
   /// Menyimpan transaksi: semua tersimpan atau tidak sama sekali. Harga, isi
   /// paket, dan stok diperiksa ulang di sini, tidak percaya pada tampilan.
@@ -57,6 +139,7 @@ class SalesRepository {
           .getSingleOrNull();
       if (saved != null) return saved.id;
 
+      await _device.requireCashier('menjual');
       if (cart.isEmpty) throw const AppException('Pesanan masih kosong.');
       final now = _now();
       final date = businessDateOf(now);
@@ -133,19 +216,106 @@ class SalesRepository {
     });
   }
 
-  Future<Receipt> receiptOf(String saleId) async {
-    final sale = await (_db.select(_db.sales)
-          ..where((t) => t.id.equals(saleId)))
-        .getSingleOrNull();
-    if (sale == null) throw const AppException('Transaksi tidak ditemukan.');
-    final cashier = await (_db.select(_db.users)
-          ..where((t) => t.id.equals(sale.cashierId)))
-        .getSingle();
-    final payment = await (_db.select(_db.payments)
-          ..where((t) => t.saleId.equals(saleId)))
-        .getSingle();
+  /// Transaksi tanggal [businessDate], ditambah semua transaksi dari shift
+  /// yang masih terbuka (bisa dari kemarin bila lewat tengah malam). Owner
+  /// melihat semua, kasir hanya shift miliknya.
+  Stream<List<SaleSummary>> watchSales({
+    required User viewer,
+    required String businessDate,
+  }) {
+    final shown = _db.sales.businessDate.equals(businessDate) |
+        _db.shifts.status.equals('open');
+    final own = _db.shifts.userId.equals(viewer.id);
+    return saleSummaries(_db, viewer.isOwner ? shown : shown & own).watch();
+  }
+
+  Future<Receipt> receiptOf(String saleId, {required User viewer}) async =>
+      _receiptFrom(await _summaryOf(saleId).getSingleOrNull(), viewer);
+
+  /// Seperti [receiptOf], dan ikut berubah setelah void atau tutup shift.
+  Stream<Receipt> watchReceipt(String saleId, {required User viewer}) =>
+      _summaryOf(saleId)
+          .watchSingleOrNull()
+          .asyncMap((summary) => _receiptFrom(summary, viewer));
+
+  /// Membatalkan transaksi dengan persetujuan owner [ownerId] lewat [pin].
+  /// Hanya sekali, dan hanya selama shift transaksinya masih terbuka. Stok dan
+  /// kas ikut terkoreksi karena keduanya dihitung dari transaksi completed.
+  Future<void> voidSale({
+    required User actor,
+    required String saleId,
+    required String ownerId,
+    required String pin,
+    required String reason,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) {
+      throw const AppException('Alasan pembatalan wajib diisi.');
+    }
+    // Di luar transaksi; lihat AuthRepository.verifyOwnerPin.
+    await _auth.verifyOwnerPin(ownerId: ownerId, pin: pin);
+
+    await _db.transaction(() async {
+      await _auth.requireOwner(ownerId);
+      await _device.requireCashier('membatalkan transaksi');
+      final summary = await _summaryOf(saleId).getSingleOrNull();
+      if (summary == null) {
+        throw const AppException('Transaksi tidak ditemukan.');
+      }
+      await _requireShiftAccess(actor, summary.shift);
+      if (summary.isVoided) {
+        throw const AppException('Transaksi ini sudah dibatalkan.');
+      }
+      if (!summary.isShiftOpen) {
+        throw const AppException(
+            'Shift transaksi ini sudah ditutup, jadi tidak bisa dibatalkan.');
+      }
+
+      final now = _now();
+      final updated = await (_db.update(_db.sales)
+            ..where((t) => t.id.equals(saleId) & t.status.equals('completed')))
+          .write(SalesCompanion(
+        status: const Value('voided'),
+        voidReason: Value(cleanReason),
+        voidedBy: Value(ownerId),
+        voidedAt: Value(now),
+      ));
+      if (updated != 1) {
+        throw const AppException('Transaksi ini tidak bisa dibatalkan.');
+      }
+      await _db.into(_db.auditLog).insert(AuditLogCompanion.insert(
+            id: newId(),
+            userId: Value(ownerId),
+            action: 'void_sale',
+            entity: 'sales',
+            entityId: Value(saleId),
+            detail: Value(jsonEncode({
+              'actor_id': actor.id,
+              'receipt_no': summary.sale.receiptNo,
+              'total': summary.sale.total,
+              'reason': cleanReason,
+            })),
+            createdAt: now,
+          ));
+    });
+  }
+
+  Selectable<SaleSummary> _summaryOf(String saleId) =>
+      saleSummaries(_db, _db.sales.id.equals(saleId));
+
+  /// Kasir hanya boleh membuka dan membatalkan transaksi shift miliknya.
+  Future<void> _requireShiftAccess(User actor, Shift shift) async {
+    final user = await _auth.requireActive(actor.id);
+    if (!user.isOwner && shift.userId != user.id) {
+      throw const AppException('Transaksi ini milik shift kasir lain.');
+    }
+  }
+
+  Future<Receipt> _receiptFrom(SaleSummary? summary, User viewer) async {
+    if (summary == null) throw const AppException('Transaksi tidak ditemukan.');
+    await _requireShiftAccess(viewer, summary.shift);
     final items = await (_db.select(_db.saleItems)
-          ..where((t) => t.saleId.equals(saleId))
+          ..where((t) => t.saleId.equals(summary.sale.id))
           ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
         .get();
     final flavors = await (_db.select(_db.saleItemFlavors)
@@ -159,9 +329,7 @@ class SalesRepository {
 
     return Receipt(
       storeName: await _settings.storeName(),
-      sale: sale,
-      cashierName: cashier.name,
-      payment: payment,
+      summary: summary,
       items: [
         for (final item in items)
           ReceiptItem(

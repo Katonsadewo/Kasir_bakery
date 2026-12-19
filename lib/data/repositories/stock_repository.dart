@@ -18,6 +18,9 @@ class StockLevel {
   int get available => produced - sold;
 }
 
+/// Rasa beserta nama lengkapnya, misal "Topping Oreo".
+typedef FlavorName = ({String flavorId, String name});
+
 /// Stok per rasa untuk satu hari bisnis. Setiap hari mulai dari 0.
 class StockRepository {
   StockRepository(this._db, {int Function() clock = nowMs}) : _now = clock;
@@ -86,15 +89,76 @@ class StockRepository {
     });
   }
 
-  Future<String> _labelOf(String flavorId) async {
-    final row = await (_db.select(_db.flavors).join([
+  /// Semua rasa dalam urutan menu, termasuk yang nonaktif.
+  Future<List<FlavorName>> flavorNames() async {
+    final rows = await (_db.select(_db.flavors).join([
       innerJoin(
           _db.products, _db.products.id.equalsExp(_db.flavors.productId)),
     ])
-          ..where(_db.flavors.id.equals(flavorId)))
-        .getSingle();
-    return flavorLabel(
-        row.readTable(_db.products).name, row.readTable(_db.flavors).name);
+          ..orderBy([
+            OrderingTerm.asc(_db.products.sortOrder),
+            OrderingTerm.asc(_db.flavors.sortOrder),
+          ]))
+        .get();
+    return [
+      for (final row in rows)
+        (
+          flavorId: row.readTable(_db.flavors).id,
+          name: flavorLabel(row.readTable(_db.products).name,
+              row.readTable(_db.flavors).name),
+        ),
+    ];
+  }
+
+  /// Rasa yang diproduksi pada [businessDate] (setelah koreksi), yang sisanya
+  /// harus dihitung saat tutup shift.
+  Future<List<FlavorName>> producedFlavors(String businessDate) async {
+    final stock = await levels(businessDate);
+    return [
+      for (final flavor in await flavorNames())
+        if (stock[flavor.flavorId]!.produced > 0) flavor,
+    ];
+  }
+
+  /// Mencatat sisa akhir hari: satu entri baru per rasa, termasuk yang 0.
+  /// Hanya catatan, tidak mengubah stok tersedia. Dipanggil di dalam
+  /// transaksi tutup shift.
+  Future<void> addLeftovers({
+    required String businessDate,
+    required Map<String, int> leftovers,
+  }) async {
+    final expected = await producedFlavors(businessDate);
+    for (final (:flavorId, :name) in expected) {
+      final qty = leftovers[flavorId];
+      if (qty == null) throw AppException('Sisa $name belum diisi.');
+      if (qty < 0) throw AppException('Sisa $name tidak boleh minus.');
+    }
+    final expectedIds = {for (final f in expected) f.flavorId};
+    for (final flavorId in leftovers.keys) {
+      if (!expectedIds.contains(flavorId)) {
+        throw AppException('${await _labelOf(flavorId)} tidak diproduksi hari '
+            'itu, jadi sisanya tidak perlu diisi.');
+      }
+    }
+
+    final deviceId = await SettingsRepository(_db).deviceId();
+    for (final MapEntry(key: flavorId, value: qty) in leftovers.entries) {
+      await _db.into(_db.stockDays).insert(StockDaysCompanion.insert(
+            id: newId(),
+            flavorId: flavorId,
+            businessDate: businessDate,
+            leftoverQty: Value(qty),
+            deviceId: deviceId,
+            createdAt: _now(),
+          ));
+    }
+  }
+
+  Future<String> _labelOf(String flavorId) async {
+    for (final flavor in await flavorNames()) {
+      if (flavor.flavorId == flavorId) return flavor.name;
+    }
+    throw const AppException('Rasa tidak ditemukan.');
   }
 
   Selectable<QueryRow> _query(String businessDate) => _db.customSelect(

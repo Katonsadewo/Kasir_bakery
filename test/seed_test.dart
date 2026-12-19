@@ -1,11 +1,14 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/core/time.dart';
 import 'package:kasir_donat/data/app_database.dart';
+import 'package:kasir_donat/data/repositories/settings_repository.dart';
 import 'package:kasir_donat/data/seed.dart';
 
 void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late AppDatabase db;
 
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
@@ -41,6 +44,44 @@ void main() {
   test('device_id dan device_role tersimpan', () async {
     final s = await db.select(db.appSettings).get();
     expect(s.map((e) => e.key), containsAll(['device_id', 'device_role']));
+  });
+
+  test('id menu sama di semua perangkat, device_id berbeda', () async {
+    final other = AppDatabase(NativeDatabase.memory());
+    addTearDown(other.close);
+
+    Future<List<String>> menuIds(AppDatabase db) async => [
+          for (final p in await db.select(db.products).get()) p.id,
+          for (final f in await db.select(db.flavors).get()) f.id,
+        ];
+    Future<Set<(String, String, int)>> contents(AppDatabase db) async => {
+          for (final i in await db.select(db.bundleItems).get())
+            (i.bundleId, i.productId, i.qty),
+        };
+    final ids = await menuIds(db);
+    expect(ids, hasLength(4 + 12 + 21));
+    expect(ids.toSet(), hasLength(ids.length));
+    expect(await menuIds(other), ids);
+    expect(await contents(other), await contents(db));
+    expect(await SettingsRepository(other).deviceId(),
+        isNot(await SettingsRepository(db).deviceId()));
+  });
+
+  // Bila tes ini gagal, perangkat baru tidak lagi cocok dengan yang lama.
+  test('id menu terkunci', () async {
+    final products = {
+      for (final p in await db.select(db.products).get()) p.name: p.id,
+    };
+    final lotus = {
+      for (final f in await db.select(db.flavors).get())
+        if (f.name == 'Lotus') f.productId: f.id,
+    };
+    expect(products['Donat Topping'], '2ece91dc-01d2-5d89-ab9d-5a1ce0b5bac3');
+    expect(products['Paket Mix Bomboloni'], 'eaa71d0c-1920-57bd-9601-517536d2e8a2');
+    expect(lotus, {
+      products['Donat Topping']: '943ec479-5ec0-54fe-98b3-d50f8054fa52',
+      products['Bomboloni Premium']: '59db2c5f-194d-5d37-8ee7-bcfff25e41d2',
+    });
   });
 
   test('format rupiah dan tanggal bisnis WIB', () {

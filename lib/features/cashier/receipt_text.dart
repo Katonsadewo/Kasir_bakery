@@ -17,8 +17,16 @@ String receiptText(Receipt receipt) {
   final received = payment.cashReceived;
   final change = payment.changeAmount;
   final reference = payment.reference;
+  final voided = receipt.voided;
   return [
     '*${receipt.storeName}*',
+    if (voided != null) ...[
+      '*DIBATALKAN*',
+      'Alasan: ${voided.reason}',
+      'Dibatalkan: ${formatDateTimeWib(voided.at)} WIB',
+      'Disetujui: ${voided.approvedBy}',
+      '',
+    ],
     'No. ${sale.receiptNo}',
     '${formatDateTimeWib(sale.createdAt)} WIB',
     'Kasir: ${receipt.cashierName}',
@@ -36,7 +44,6 @@ String receiptText(Receipt receipt) {
     if (received != null) 'Uang diterima: ${formatRupiah(received)}',
     if (change != null) 'Kembalian: ${formatRupiah(change)}',
     if (reference != null) 'Referensi: $reference',
-    '',
-    'Terima kasih!',
+    if (voided == null) ...['', 'Terima kasih!'],
   ].join('\n');
 }

@@ -1,19 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/app_exception.dart';
 import '../../core/format.dart';
 import '../../core/time.dart';
 import '../../core/widgets/centered_body.dart';
-import '../../core/widgets/text_dialog.dart';
+import '../../core/widgets/info_card.dart';
+import '../../core/widgets/load_error.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/auth_repository.dart';
+import '../../data/repositories/device_repository.dart';
 import '../../data/repositories/shift_repository.dart';
 import '../../domain/cart.dart';
 import '../cashier/cashier_screen.dart';
 import '../menu/menu_preview_screen.dart';
-import '../settings/users_screen.dart';
+import '../reports/daily_report_screen.dart';
+import '../sales/sales_history_screen.dart';
+import '../settings/settings_screen.dart';
 import '../shifts/close_shift_screen.dart';
 import '../shifts/open_shift_screen.dart';
 import '../shifts/shift_history_screen.dart';
@@ -25,31 +28,12 @@ class HomeScreen extends ConsumerWidget {
 
   final User user;
 
-  Future<void> _editStoreName(
-      BuildContext context, WidgetRef ref, String current) async {
-    final settings = ref.read(settingsRepositoryProvider);
-    final name = await askText(
-      context,
-      title: 'Nama toko di struk',
-      initial: current,
-      maxLength: 40,
-    );
-    if (name == null || !context.mounted) return;
-    try {
-      await settings.setStoreName(actor: user, name: name);
-      if (context.mounted) showMessage(context, 'Nama toko disimpan.');
-    } catch (e) {
-      if (context.mounted) showMessage(context, messageOf(e));
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void go(Widget screen) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => screen));
 
     final cart = ref.watch(cartProvider).valueOrNull;
-    final storeName = ref.watch(storeNameProvider).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(
@@ -65,16 +49,21 @@ class HomeScreen extends ConsumerWidget {
       body: CenteredBody(
         maxWidth: 560,
         children: [
-          ref.watch(openShiftProvider).when(
+          // Tombol jualan baru tampil setelah peran perangkat diketahui.
+          ref.watch(deviceRoleProvider).when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Text(messageOf(e)),
-                data: (open) => _ShiftCard(
-                  user: user,
-                  open: open,
-                  onSell: () => go(const CashierScreen()),
-                  onOpen: () => go(const OpenShiftScreen()),
-                  onClose: () => go(CloseShiftScreen(openShift: open!)),
-                ),
+                error: (e, _) => LoadError(
+                    error: e,
+                    onRetry: () => ref.invalidate(deviceRoleProvider)),
+                data: (role) => switch (role) {
+                  DeviceRole.cashier => _ShiftSection(user: user),
+                  DeviceRole.stock => const InfoCard(
+                      'Dipakai untuk mencatat stok dan melihat data di '
+                      'perangkat ini. Buka shift dan jualan dilakukan di '
+                      'perangkat kasir. Perannya bisa diganti di Pengaturan.',
+                      title: 'Perangkat stok',
+                    ),
+                },
               ),
           if (cart != null && !cart.isEmpty) _UnpaidOrderCard(cart: cart),
           const SizedBox(height: 16),
@@ -83,6 +72,17 @@ class HomeScreen extends ConsumerWidget {
             title: const Text('Stok hari ini'),
             onTap: () => go(const StockScreen()),
           ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('Riwayat hari ini'),
+            onTap: () => go(const SalesHistoryScreen()),
+          ),
+          if (user.isOwner)
+            ListTile(
+              leading: const Icon(Icons.bar_chart),
+              title: const Text('Laporan harian'),
+              onTap: () => go(const DailyReportScreen()),
+            ),
           ListTile(
             leading: const Icon(Icons.restaurant_menu),
             title: const Text('Menu dan harga'),
@@ -93,21 +93,11 @@ class HomeScreen extends ConsumerWidget {
             title: const Text('Riwayat shift'),
             onTap: () => go(const ShiftHistoryScreen()),
           ),
-          if (user.isOwner) ...[
-            ListTile(
-              leading: const Icon(Icons.people_outline),
-              title: const Text('Pengguna dan PIN'),
-              onTap: () => go(const UsersScreen()),
-            ),
-            ListTile(
-              leading: const Icon(Icons.storefront_outlined),
-              title: const Text('Nama toko di struk'),
-              subtitle: Text(storeName ?? ''),
-              onTap: storeName == null
-                  ? null
-                  : () => _editStoreName(context, ref, storeName),
-            ),
-          ],
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Pengaturan'),
+            onTap: () => go(const SettingsScreen()),
+          ),
         ],
       ),
     );
@@ -133,6 +123,31 @@ class _UnpaidOrderCard extends StatelessWidget {
         subtitle: Text('${cart.pieces} pcs · ${formatRupiah(cart.total)}'),
       ),
     );
+  }
+}
+
+class _ShiftSection extends ConsumerWidget {
+  const _ShiftSection({required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void go(Widget screen) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    return ref.watch(openShiftProvider).when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => LoadError(
+              error: e, onRetry: () => ref.invalidate(openShiftProvider)),
+          data: (open) => _ShiftCard(
+            user: user,
+            open: open,
+            onSell: () => go(const CashierScreen()),
+            onOpen: () => go(const OpenShiftScreen()),
+            onClose: () => go(CloseShiftScreen(openShift: open!)),
+          ),
+        );
   }
 }
 
