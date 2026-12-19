@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 
@@ -22,9 +22,17 @@ class AmountRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: style)),
+          Expanded(flex: 3, child: Text(label, style: style)),
           const SizedBox(width: 12),
-          Text(value, style: style),
+          // Diperkecil bila tidak muat, supaya angka tidak terpotong.
+          Expanded(
+            flex: 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(value, style: style),
+            ),
+          ),
         ],
       ),
     );

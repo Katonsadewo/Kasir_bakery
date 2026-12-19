@@ -19,6 +19,9 @@ dependencies:
   crypto: ^3.0.6
   intl: any
   uuid: ^4.4.2
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

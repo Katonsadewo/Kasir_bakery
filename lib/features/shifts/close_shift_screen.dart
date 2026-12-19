@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
@@ -8,6 +8,8 @@ import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/shift_repository.dart';
+import '../../domain/cart.dart';
+import '../cashier/cart_actions.dart';
 import 'shift_widgets.dart';
 
 /// Kasir menghitung uang dulu; kas yang diharapkan baru tampil di konfirmasi,
@@ -57,6 +59,8 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
   @override
   Widget build(BuildContext context) {
     final open = widget.openShift;
+    final cartState = ref.watch(cartProvider);
+    final cart = cartState.valueOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text('Tutup shift')),
       body: CenteredBody(
@@ -65,19 +69,57 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
               style: Theme.of(context).textTheme.titleLarge),
           Text('Dibuka ${formatDateTimeWib(open.shift.openedAt)}'),
           const SizedBox(height: 24),
-          MoneyField(
-            label: 'Uang di laci sekarang',
-            helperText: 'Hitung semua uang tunai, termasuk modal awal.',
-            onChanged: (value) => setState(() => _countedCash = value),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _busy || _countedCash == null ? null : _close,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            child: const Text('Lanjut'),
-          ),
+          if (cart == null && cartState.isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (cart != null && !cart.isEmpty)
+            _UnpaidOrder(
+                cart: cart, onClear: () => confirmClearCart(context, ref))
+          else ...[
+            MoneyField(
+              label: 'Uang di laci sekarang',
+              helperText: 'Hitung semua uang tunai, termasuk modal awal.',
+              onChanged: (value) => setState(() => _countedCash = value),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _busy || _countedCash == null ? null : _close,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              child: const Text('Lanjut'),
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Menggantikan isian hitung kas selama masih ada pesanan belum dibayar.
+class _UnpaidOrder extends StatelessWidget {
+  const _UnpaidOrder({required this.cart, required this.onClear});
+
+  final Cart cart;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Masih ada pesanan belum dibayar '
+          '(${cart.pieces} pcs, ${formatRupiah(cart.total)}).',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        const Text('Selesaikan pembayarannya di layar kasir, atau kosongkan '
+            'pesanan supaya shift bisa ditutup.'),
+        const SizedBox(height: 24),
+        FilledButton.tonal(
+          onPressed: onClear,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: const Text('Kosongkan pesanan'),
+        ),
+      ],
     );
   }
 }

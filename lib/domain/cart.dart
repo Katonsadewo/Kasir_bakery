@@ -1,8 +1,13 @@
 // Aturan keranjang dan hitungan uang. Murni Dart supaya mudah dites.
+import 'dart:convert';
 
 /// "Donat Topping" -> "Topping"; nama lain tidak berubah.
 String shortProductName(String name) =>
     name.startsWith('Donat ') ? name.substring('Donat '.length) : name;
+
+/// Nama lengkap rasa, misal "Topping Oreo", karena nama rasa bisa kembar.
+String flavorLabel(String productName, String flavorName) =>
+    '${shortProductName(productName)} $flavorName';
 
 class CartFlavor {
   const CartFlavor({
@@ -12,17 +17,35 @@ class CartFlavor {
     required this.qty,
   });
 
+  factory CartFlavor.fromJson(Map<String, dynamic> json) {
+    final qty = json['qty'] as int;
+    if (qty <= 0) throw const FormatException('Jumlah rasa tidak valid');
+    return CartFlavor(
+      flavorId: json['flavorId'] as String,
+      productId: json['productId'] as String,
+      name: json['name'] as String,
+      qty: qty,
+    );
+  }
+
   final String flavorId;
 
   /// Jenis satuan pemilik rasa ini (misal id "Donat Topping").
   final String productId;
 
-  /// Nama lengkap, misal "Topping Oreo", karena nama rasa bisa kembar.
+  /// Lihat [flavorLabel].
   final String name;
   final int qty;
 
   CartFlavor withQty(int qty) =>
       CartFlavor(flavorId: flavorId, productId: productId, name: name, qty: qty);
+
+  Map<String, dynamic> toJson() => {
+        'flavorId': flavorId,
+        'productId': productId,
+        'name': name,
+        'qty': qty,
+      };
 }
 
 /// Satu rasa satuan, atau satu paket beserta pilihan rasanya.
@@ -35,6 +58,25 @@ class CartLine {
     required this.isBundle,
     required this.flavors,
   });
+
+  factory CartLine.fromJson(Map<String, dynamic> json) {
+    final isBundle = json['isBundle'] as bool;
+    final flavors = [
+      for (final f in json['flavors'] as List)
+        CartFlavor.fromJson(f as Map<String, dynamic>),
+    ];
+    if (flavors.isEmpty || (!isBundle && flavors.length != 1)) {
+      throw const FormatException('Isi baris tidak valid');
+    }
+    return CartLine(
+      id: json['id'] as String,
+      productId: json['productId'] as String,
+      productName: json['productName'] as String,
+      unitPrice: json['unitPrice'] as int,
+      isBundle: isBundle,
+      flavors: flavors,
+    );
+  }
 
   final String id;
   final String productId;
@@ -57,12 +99,44 @@ class CartLine {
         isBundle: isBundle,
         flavors: flavors,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'productId': productId,
+        'productName': productName,
+        'unitPrice': unitPrice,
+        'isBundle': isBundle,
+        'flavors': [for (final f in flavors) f.toJson()],
+      };
 }
 
 /// [id] menjadi id transaksi saat dibayar, sehingga pesanan yang sama tidak
 /// mungkin tersimpan dua kali.
 class Cart {
   const Cart({required this.id, this.lines = const [], this.note = ''});
+
+  /// Draf yang rusak dianggap tidak ada (null).
+  static Cart? tryDecode(String source) {
+    try {
+      final json = jsonDecode(source) as Map<String, dynamic>;
+      return Cart(
+        id: json['id'] as String,
+        note: json['note'] as String,
+        lines: [
+          for (final l in json['lines'] as List)
+            CartLine.fromJson(l as Map<String, dynamic>),
+        ],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String encode() => jsonEncode({
+        'id': id,
+        'note': note,
+        'lines': [for (final l in lines) l.toJson()],
+      });
 
   final String id;
   final List<CartLine> lines;
@@ -82,6 +156,22 @@ class Cart {
       }
     }
     return sum;
+  }
+
+  /// Jumlah pcs per rasa di seluruh keranjang.
+  Map<String, int> get flavorTotals {
+    final totals = <String, int>{};
+    for (final f in lines.expand((l) => l.flavors)) {
+      totals[f.flavorId] = (totals[f.flavorId] ?? 0) + f.qty;
+    }
+    return totals;
+  }
+
+  CartLine? lineById(String lineId) {
+    for (final line in lines) {
+      if (line.id == lineId) return line;
+    }
+    return null;
   }
 
   CartLine? singleLineOf(String flavorId) {
@@ -123,6 +213,78 @@ class Cart {
       Cart(id: id, lines: lines, note: note);
 }
 
+/// Rasa yang sedang dipilih untuk satu paket. Tidak berubah di tempat: [add]
+/// dan [remove] mengembalikan pilihan baru.
+class BundleSelection {
+  const BundleSelection({required this.needs, this.flavors = const []});
+
+  /// Isi paket: id jenis satuan -> jumlah pcs.
+  final Map<String, int> needs;
+  final List<CartFlavor> flavors;
+
+  int qtyOf(String flavorId) => _sum((f) => f.flavorId == flavorId);
+
+  /// Jumlah yang sudah dipilih untuk satu jenis.
+  int countOf(String productId) => _sum((f) => f.productId == productId);
+
+  /// Jumlah yang masih harus dipilih untuk satu jenis.
+  int missingOf(String productId) =>
+      (needs[productId] ?? 0) - countOf(productId);
+
+  /// [available] = sisa stok rasa ini di luar paket yang sedang dipilih.
+  bool canAdd({
+    required String flavorId,
+    required String productId,
+    required int available,
+  }) =>
+      missingOf(productId) > 0 && qtyOf(flavorId) < available;
+
+  /// Menambah 1 pcs. Tidak berubah bila [canAdd] salah.
+  BundleSelection add({
+    required String flavorId,
+    required String productId,
+    required String name,
+    required int available,
+  }) {
+    if (!canAdd(
+        flavorId: flavorId, productId: productId, available: available)) {
+      return this;
+    }
+    final qty = qtyOf(flavorId);
+    return _withFlavors(qty > 0
+        ? [
+            for (final f in flavors)
+              f.flavorId == flavorId ? f.withQty(qty + 1) : f,
+          ]
+        : [
+            ...flavors,
+            CartFlavor(
+                flavorId: flavorId, productId: productId, name: name, qty: 1),
+          ]);
+  }
+
+  /// Mengurangi 1 pcs.
+  BundleSelection remove(String flavorId) => _withFlavors([
+        for (final f in flavors)
+          if (f.flavorId != flavorId)
+            f
+          else if (f.qty > 1)
+            f.withQty(f.qty - 1),
+      ]);
+
+  /// Benar hanya bila jumlah tiap jenis pas, tanpa jenis lain.
+  bool get isComplete =>
+      needs.isNotEmpty &&
+      needs.keys.every((id) => missingOf(id) == 0) &&
+      flavors.every((f) => needs.containsKey(f.productId));
+
+  int _sum(bool Function(CartFlavor) test) =>
+      flavors.where(test).fold<int>(0, (sum, f) => sum + f.qty);
+
+  BundleSelection _withFlavors(List<CartFlavor> flavors) =>
+      BundleSelection(needs: needs, flavors: flavors);
+}
+
 /// Cara bayar: tunai dengan uang diterima, atau QRIS fisik toko.
 class PaymentInput {
   const PaymentInput.cash(int this.cashReceived)
@@ -144,5 +306,5 @@ List<int> quickCashOptions(int total) {
   for (final note in const [5000, 10000, 20000, 50000, 100000]) {
     options.add((total + note - 1) ~/ note * note);
   }
-  return (options.toList()..sort()).take(5).toList();
+  return options.toList()..sort();
 }

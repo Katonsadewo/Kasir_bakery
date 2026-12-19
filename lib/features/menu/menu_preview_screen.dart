@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../data/providers.dart';
 
-/// Layar sementara untuk memastikan database dan data awal terbaca.
-/// Akan diganti layar kasir pada langkah 3.
+/// Daftar menu dan harga, hanya untuk dilihat.
 class MenuPreviewScreen extends ConsumerWidget {
   const MenuPreviewScreen({super.key});
 
@@ -13,7 +12,7 @@ class MenuPreviewScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final menu = ref.watch(menuProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Menu (pratinjau)')),
+      appBar: AppBar(title: const Text('Menu dan harga')),
       body: menu.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Gagal membaca database: $e')),

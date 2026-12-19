@@ -1,0 +1,139 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:kasir_donat/core/format.dart';
+import 'package:kasir_donat/data/providers.dart';
+import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/features/cashier/cashier_screen.dart';
+import 'package:kasir_donat/features/cashier/flavor_grid.dart';
+import 'package:kasir_donat/main.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers.dart';
+
+const phone = Size(360, 640);
+const tablet = Size(1280, 800);
+
+/// Aplikasi utuh di atas database contoh, sudah masuk sebagai [user].
+class AppTester {
+  AppTester._(this.tester, this.shop, this.container);
+
+  final WidgetTester tester;
+  final TestShop shop;
+  final ProviderContainer container;
+
+  static Future<AppTester> start(
+    WidgetTester tester, {
+    Map<String, int> stock = const {},
+    bool openShift = true,
+    bool asOwner = false,
+    Size size = phone,
+    double textScale = 1,
+  }) async {
+    WidgetController.hitTestWarningShouldBeFatal = true;
+    await initializeDateFormatting('id_ID');
+    final shop = (await tester.runAsync(() async {
+      final shop = await TestShop.open();
+      if (openShift) {
+        await shop.shifts.openShift(user: shop.sari, openingCash: 100000);
+      }
+      if (stock.isNotEmpty) await shop.produce(stock);
+      return shop;
+    }))!;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final container = ProviderContainer(overrides: [
+      databaseProvider.overrideWithValue(shop.db),
+      clockProvider.overrideWithValue(() => shop.now),
+    ]);
+    container
+        .read(sessionProvider.notifier)
+        .start(asOwner ? shop.owner : shop.sari);
+    final app = AppTester._(tester, shop, container);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container, child: const KasirDonatApp()));
+    await app.settle();
+    return app;
+  }
+
+  /// Memberi waktu pada database sungguhan, lalu menyelesaikan animasi.
+  Future<void> settle() async {
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Wajib di akhir tes: membuang layar, timer, stream, dan database.
+  Future<void> close() async {
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.runAsync(shop.db.close);
+  }
+
+  Future<void> tap(Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await settle();
+  }
+
+  Future<void> tapText(String text) => tap(find.text(text));
+
+  Future<void> longPress(Finder finder) async {
+    await tester.longPress(finder);
+    await settle();
+  }
+
+  Future<void> type(Finder finder, String text) async {
+    await tester.enterText(finder, text);
+    await settle();
+  }
+
+  Future<void> openCashier() async {
+    await tapText('Mulai jualan');
+    expect(find.byType(CashierScreen), findsOneWidget);
+  }
+
+  Future<void> openTab(String label) =>
+      tap(find.descendant(of: find.byType(TabBar), matching: find.text(label)));
+
+  Cart get cart => container.read(cartProvider).requireValue;
+
+  Future<T> db<T>(Future<T> Function() action) async =>
+      (await tester.runAsync(action)) as T;
+}
+
+/// Kotak satu rasa di grid, misal "Topping Oreo".
+Finder tile(String label) => find.byWidgetPredicate((w) =>
+    w is FlavorTile && flavorLabel(w.product.name, w.flavor.name) == label);
+
+Finder inTile(String label, String text) =>
+    find.descendant(of: tile(label), matching: find.text(text));
+
+InkWell inkOf(WidgetTester tester, String label) => tester.widget<InkWell>(
+    find.descendant(of: tile(label), matching: find.byType(InkWell)));
+
+/// Tombol berisi [text] bisa ditekan.
+bool isEnabled(WidgetTester tester, String text) => tester
+    .widget<ButtonStyleButton>(find.ancestor(
+        of: find.text(text),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)))
+    .enabled;
+
+bool tooltipEnabled(WidgetTester tester, String tooltip) =>
+    tester
+        .widget<IconButton>(find.ancestor(
+            of: find.byTooltip(tooltip), matching: find.byType(IconButton)))
+        .onPressed !=
+    null;
+
+String pay(int amount) => 'Bayar ${formatRupiah(amount)}';

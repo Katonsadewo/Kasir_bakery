@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../../core/app_exception.dart';
 import '../../core/ids.dart';
 import '../../core/time.dart';
+import '../../domain/cart.dart';
 import '../app_database.dart';
 import 'settings_repository.dart';
 
@@ -30,6 +31,17 @@ class StockRepository {
   Future<Map<String, StockLevel>> levels(String businessDate) async =>
       _read(await _query(businessDate).get());
 
+  /// Apakah produksi hari ini sudah pernah dicatat.
+  Future<bool> hasProductionToday() async {
+    final rows = await (_db.select(_db.stockDays)
+          ..where((t) =>
+              t.businessDate.equals(businessDateOf(_now())) &
+              t.producedQty.equals(0).not())
+          ..limit(1))
+        .get();
+    return rows.isNotEmpty;
+  }
+
   /// Mencatat produksi hari ini sebagai entri baru per rasa. Angka minus
   /// adalah koreksi salah ketik; stok tidak pernah boleh jadi minus.
   Future<void> addProduction({
@@ -51,8 +63,8 @@ class StockRepository {
         final level = current[entry.key];
         if (level == null) throw const AppException('Rasa tidak ditemukan.');
         if (level.available + entry.value < 0) {
-          throw AppException(
-              'Koreksi terlalu besar: sisa stok hanya ${level.available}.');
+          throw AppException('Koreksi ${await _labelOf(entry.key)} terlalu '
+              'besar: sisa stok hanya ${level.available}.');
         }
         await _db.into(_db.stockDays).insert(StockDaysCompanion.insert(
               id: newId(),
@@ -72,6 +84,17 @@ class StockRepository {
             createdAt: now,
           ));
     });
+  }
+
+  Future<String> _labelOf(String flavorId) async {
+    final row = await (_db.select(_db.flavors).join([
+      innerJoin(
+          _db.products, _db.products.id.equalsExp(_db.flavors.productId)),
+    ])
+          ..where(_db.flavors.id.equals(flavorId)))
+        .getSingle();
+    return flavorLabel(
+        row.readTable(_db.products).name, row.readTable(_db.flavors).name);
   }
 
   Selectable<QueryRow> _query(String businessDate) => _db.customSelect(

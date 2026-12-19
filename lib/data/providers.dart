@@ -1,9 +1,21 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/time.dart';
 import 'app_database.dart';
+import 'cart_provider.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/sales_repository.dart';
+import 'repositories/settings_repository.dart';
 import 'repositories/shift_repository.dart';
+import 'repositories/stock_repository.dart';
+
+export 'cart_provider.dart';
+
+/// Jam aplikasi (epoch ms UTC); diganti di tes.
+final clockProvider = Provider<int Function()>((ref) => nowMs);
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase(openAppConnection());
@@ -11,11 +23,51 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   return db;
 });
 
-final authRepositoryProvider =
-    Provider<AuthRepository>((ref) => AuthRepository(ref.watch(databaseProvider)));
+final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(
+    ref.watch(databaseProvider),
+    clock: ref.watch(clockProvider)));
 
 final shiftRepositoryProvider =
-    Provider<ShiftRepository>((ref) => ShiftRepository(ref.watch(databaseProvider)));
+    Provider<ShiftRepository>((ref) => ShiftRepository(
+          ref.watch(databaseProvider),
+          clock: ref.watch(clockProvider),
+          waitForCart: () => ref.read(cartProvider.notifier).settled(),
+        ));
+
+final stockRepositoryProvider = Provider<StockRepository>((ref) =>
+    StockRepository(ref.watch(databaseProvider),
+        clock: ref.watch(clockProvider)));
+
+final salesRepositoryProvider = Provider<SalesRepository>((ref) =>
+    SalesRepository(ref.watch(databaseProvider),
+        clock: ref.watch(clockProvider)));
+
+final settingsRepositoryProvider = Provider<SettingsRepository>(
+    (ref) => SettingsRepository(ref.watch(databaseProvider)));
+
+/// Tanggal bisnis hari ini (WIB), berganti sendiri lewat tengah malam.
+/// Diperiksa tiap menit karena timer panjang berhenti saat perangkat tidur.
+final businessDateProvider = Provider<String>((ref) {
+  final now = ref.watch(clockProvider)();
+  final untilMidnight = untilNextBusinessDate(now);
+  const minute = Duration(minutes: 1);
+  final timer = Timer(
+      untilMidnight < minute ? untilMidnight : minute, ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return businessDateOf(now);
+});
+
+/// Stok hari ini per id rasa.
+final todayStockProvider = StreamProvider<Map<String, StockLevel>>((ref) => ref
+    .watch(stockRepositoryProvider)
+    .watchLevels(ref.watch(businessDateProvider)));
+
+/// Struk satu transaksi, berdasarkan id transaksi.
+final receiptProvider = FutureProvider.autoDispose.family<Receipt, String>(
+    (ref, saleId) => ref.watch(salesRepositoryProvider).receiptOf(saleId));
+
+final storeNameProvider = StreamProvider<String>(
+    (ref) => ref.watch(settingsRepositoryProvider).watchStoreName());
 
 /// Semua pengguna, termasuk yang nonaktif.
 final usersProvider =
@@ -48,11 +100,14 @@ class SingleWithFlavors {
   final List<Flavor> flavors;
 }
 
-/// Satu paket beserta isinya (nama jenis dan jumlah).
+/// Satu paket beserta isinya (jenis dan jumlah).
 class BundleWithItems {
   BundleWithItems(this.product, this.items);
   final Product product;
-  final List<({String name, int qty})> items;
+  final List<({String productId, String name, int qty})> items;
+
+  /// Isi paket untuk BundleSelection.
+  Map<String, int> get needs => {for (final i in items) i.productId: i.qty};
 }
 
 class MenuData {
@@ -80,10 +135,12 @@ final menuProvider = FutureProvider<MenuData>((ref) async {
   ];
   final bundles = [
     for (final p in products.where((p) => p.kind == 'bundle'))
-      BundleWithItems(p, [
-        for (final i in items.where((i) => i.bundleId == p.id))
-          (name: byId[i.productId]!.name, qty: i.qty),
-      ]),
+      // Paket tidak dijual bila salah satu jenis isinya nonaktif.
+      if (items.every((i) => i.bundleId != p.id || byId.containsKey(i.productId)))
+        BundleWithItems(p, [
+          for (final i in items.where((i) => i.bundleId == p.id))
+            (productId: i.productId, name: byId[i.productId]!.name, qty: i.qty),
+        ]),
   ];
   return MenuData(singles, bundles);
 });

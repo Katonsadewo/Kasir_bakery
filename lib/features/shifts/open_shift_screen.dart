@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/providers.dart';
+import '../stock/stock_screen.dart';
 
 class OpenShiftScreen extends ConsumerStatefulWidget {
   const OpenShiftScreen({super.key});
@@ -21,12 +22,21 @@ class _OpenShiftScreenState extends ConsumerState<OpenShiftScreen> {
     final user = ref.read(sessionProvider);
     final cash = _openingCash;
     if (user == null || cash == null) return;
+    final stock = ref.read(stockRepositoryProvider);
     setState(() => _busy = true);
     try {
       await ref
           .read(shiftRepositoryProvider)
           .openShift(user: user, openingCash: cash);
-      if (mounted) Navigator.of(context).pop();
+      final hasProduction = await stock.hasProductionToday();
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      if (hasProduction) {
+        navigator.pop();
+      } else {
+        navigator.pushReplacement(MaterialPageRoute<void>(
+            builder: (_) => const StockScreen(firstProduction: true)));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

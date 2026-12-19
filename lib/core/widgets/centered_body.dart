@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Isi layar yang nyaman di HP maupun tablet: lebar dibatasi, bisa digulir.
 class CenteredBody extends StatelessWidget {

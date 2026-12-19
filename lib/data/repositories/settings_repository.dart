@@ -1,5 +1,7 @@
 import '../../core/app_exception.dart';
+import '../../domain/cart.dart';
 import '../app_database.dart';
+import 'auth_repository.dart';
 
 /// Pengaturan dan draf yang hanya berlaku di perangkat ini.
 class SettingsRepository {
@@ -16,16 +18,36 @@ class SettingsRepository {
   Future<String> storeName() async =>
       await _read(_storeNameKey) ?? defaultStoreName;
 
-  Future<void> setStoreName(String name) async {
+  Stream<String> watchStoreName() => (_db.select(_db.appSettings)
+        ..where((t) => t.key.equals(_storeNameKey)))
+      .watchSingleOrNull()
+      .map((row) => row?.value ?? defaultStoreName);
+
+  Future<void> setStoreName({required User actor, required String name}) async {
+    if (!actor.isOwner) {
+      throw const AppException('Hanya owner yang boleh mengganti nama toko.');
+    }
     final clean = name.trim();
     if (clean.isEmpty) throw const AppException('Nama toko wajib diisi.');
     await _write(_storeNameKey, clean);
   }
 
   /// Keranjang yang belum dibayar, supaya tidak hilang bila aplikasi tertutup.
-  Future<String?> cartDraft() => _read(_cartDraftKey);
+  /// Null bila tidak ada, kosong, rusak, atau ternyata sudah dibayar.
+  Future<Cart?> cartDraft() async {
+    final json = await _read(_cartDraftKey);
+    final cart = json == null ? null : Cart.tryDecode(json);
+    if (cart == null || cart.isEmpty) return null;
+    final paid = await (_db.select(_db.sales)
+          ..where((t) => t.id.equals(cart.id)))
+        .getSingleOrNull();
+    return paid == null ? cart : null;
+  }
 
-  Future<void> saveCartDraft(String json) => _write(_cartDraftKey, json);
+  /// Keranjang kosong berarti drafnya dihapus.
+  Future<void> saveCartDraft(Cart cart) => cart.isEmpty
+      ? clearCartDraft()
+      : _write(_cartDraftKey, cart.encode());
 
   Future<void> clearCartDraft() async {
     await (_db.delete(_db.appSettings)

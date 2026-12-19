@@ -7,6 +7,7 @@ import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
+import 'settings_repository.dart';
 
 class ShiftWithUser {
   const ShiftWithUser(this.shift, this.user);
@@ -33,10 +34,19 @@ class ShiftSummary {
 }
 
 class ShiftRepository {
-  ShiftRepository(this._db, {int Function() clock = nowMs}) : _now = clock;
+  ShiftRepository(
+    this._db, {
+    int Function() clock = nowMs,
+    Future<void> Function()? waitForCart,
+  })  : _now = clock,
+        _waitForCart = waitForCart;
 
   final AppDatabase _db;
   final int Function() _now;
+
+  /// Menunggu perubahan keranjang yang masih disimpan, supaya pemeriksaan
+  /// keranjang di [closeShift] memakai isi terakhir.
+  final Future<void> Function()? _waitForCart;
 
   /// Shift yang sedang terbuka di perangkat ini, atau null.
   Stream<ShiftWithUser?> watchOpenShift() {
@@ -116,11 +126,13 @@ class ShiftRepository {
 
   /// Selisih = hitungan kasir - kas yang diharapkan. Kasir hanya bisa menutup
   /// shift miliknya; owner bisa menutup shift siapa saja (misal kasir lupa).
+  /// Siapa pun yang menutup, keranjang harus kosong dulu.
   Future<Shift> closeShift({
     required User actor,
     required String shiftId,
     required int countedCash,
-  }) {
+  }) async {
+    await _waitForCart?.call();
     return _db.transaction(() async {
       if (countedCash < 0) throw const AppException('Hitungan kas tidak boleh minus.');
       final shift = await _shiftById(shiftId);
@@ -129,6 +141,10 @@ class ShiftRepository {
       }
       if (shift.userId != actor.id && !actor.isOwner) {
         throw const AppException('Hanya pemilik shift atau owner yang bisa menutupnya.');
+      }
+      if (await SettingsRepository(_db).cartDraft() != null) {
+        throw const AppException(
+            'Masih ada pesanan yang belum dibayar. Selesaikan atau kosongkan dulu.');
       }
 
       final expected = (await summaryOf(shiftId)).expectedCash;

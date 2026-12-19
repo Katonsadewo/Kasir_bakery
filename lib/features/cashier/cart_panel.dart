@@ -1,0 +1,260 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/widgets/centered_body.dart';
+import '../../core/widgets/qty_stepper.dart';
+import '../../core/widgets/text_dialog.dart';
+import '../../data/providers.dart';
+import '../../domain/cart.dart';
+import 'bundle_picker_screen.dart';
+import 'cart_actions.dart';
+import 'payment_screen.dart';
+
+/// Isi pesanan: panel kanan di tablet, atau lembar dari bawah di HP.
+class CartPanel extends ConsumerWidget {
+  const CartPanel({super.key, this.isSheet = false});
+
+  final bool isSheet;
+
+  Future<void> _editNote(
+      BuildContext context, WidgetRef ref, String current) async {
+    final note = await askText(
+      context,
+      title: 'Catatan pesanan',
+      initial: current,
+      maxLength: 100,
+      hint: 'Misal: dibungkus terpisah',
+    );
+    if (note == null || !context.mounted) return;
+    await showErrors(context, ref.read(cartProvider.notifier).setNote(note));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final cart = ref.watch(cartProvider).valueOrNull ?? const Cart(id: '');
+
+    // Scaffold sendiri supaya pesan tampil di panel ini, di atas tombol Bayar.
+    return ScaffoldMessenger(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
+        body: Builder(
+          builder: (context) => cart.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Pesanan masih kosong. Ketuk rasa di menu '
+                        'untuk menambah.', textAlign: TextAlign.center),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                            child: Text('Pesanan', style: text.titleLarge)),
+                        TextButton.icon(
+                          onPressed: () => confirmClearCart(context, ref),
+                          icon: const Icon(Icons.delete_sweep_outlined),
+                          label: const Text('Kosongkan'),
+                        ),
+                      ],
+                    ),
+                    const _OverStockWarning(),
+                    for (final line in cart.lines)
+                      _CartLineRow(key: ValueKey(line.id), line: line),
+                    const SizedBox(height: 8),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.edit_note),
+                      title: Text(cart.note.isEmpty
+                          ? 'Tambah catatan'
+                          : 'Catatan: ${cart.note}'),
+                      onTap: () => _editNote(context, ref, cart.note),
+                    ),
+                  ],
+                ),
+        ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Total · ${cart.pieces} pcs', style: text.titleMedium),
+                  Text(formatRupiah(cart.total), style: text.titleLarge),
+                ],
+              ),
+              const SizedBox(height: 8),
+              PayButton(closeSheet: isSheet),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Selalu menampilkan total. Mati bila pesanan kosong atau melebihi stok.
+class PayButton extends ConsumerWidget {
+  const PayButton({super.key, this.closeSheet = false});
+
+  /// Tutup lembar keranjang dulu, supaya dari struk langsung kembali ke menu.
+  final bool closeSheet;
+
+  Future<void> _pay(BuildContext context, WidgetRef ref) async {
+    // Ketukan terakhir mungkin masih disimpan; totalnya harus ikut.
+    await ref.read(cartProvider.notifier).settled();
+    if (!context.mounted) return;
+    final cart = ref.read(cartProvider).valueOrNull;
+    if (cart == null || cart.isEmpty) return;
+    final navigator = Navigator.of(context);
+    if (closeSheet) navigator.pop();
+    navigator.push(MaterialPageRoute<void>(
+        builder: (_) => PaymentScreen(total: cart.total)));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cart = ref.watch(cartProvider).valueOrNull;
+    final canPay = cart != null &&
+        !cart.isEmpty &&
+        ref.watch(overStockProvider).isEmpty;
+    return FilledButton(
+      onPressed: canPay ? () => _pay(context, ref) : null,
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('Bayar ${formatRupiah(cart?.total ?? 0)}',
+            style: const TextStyle(fontSize: 18)),
+      ),
+    );
+  }
+}
+
+/// Rasa yang jumlahnya melebihi stok, misal draf dari kemarin.
+class _OverStockWarning extends ConsumerWidget {
+  const _OverStockWarning();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final over = ref.watch(overStockProvider);
+    if (over.isEmpty) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      color: colors.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          [
+            'Melebihi stok, kurangi dulu sebelum bayar:',
+            for (final f in over)
+              '${f.name}: ${f.inCart} di pesanan, stok ${f.available}',
+          ].join('\n'),
+          style: TextStyle(color: colors.onErrorContainer),
+        ),
+      ),
+    );
+  }
+}
+
+class _CartLineRow extends ConsumerWidget {
+  const _CartLineRow({super.key, required this.line});
+
+  final CartLine line;
+
+  void _editBundle(BuildContext context, WidgetRef ref) {
+    final menu = ref.read(menuProvider).valueOrNull;
+    final bundle =
+        menu?.bundles.where((b) => b.product.id == line.productId).firstOrNull;
+    if (menu == null || bundle == null) {
+      showMessage(context, '${line.title} sudah tidak dijual.');
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) =>
+            BundlePickerScreen(menu: menu, bundle: bundle, line: line)));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
+    final notifier = ref.read(cartProvider.notifier);
+    return Dismissible(
+      key: ValueKey(line.id),
+      direction: DismissDirection.endToStart,
+      // Barisnya hilang karena keranjang berubah, bukan oleh Dismissible.
+      // Bila gagal dihapus, baris bergeser kembali.
+      confirmDismiss: (_) async {
+        await showErrors(context, notifier.removeLine(line.id));
+        return false;
+      },
+      background: Container(
+        color: colors.errorContainer,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
+      ),
+      child: line.isBundle
+          ? _bundleRow(context, ref, notifier)
+          : _singleRow(context, ref, notifier),
+    );
+  }
+
+  Widget _singleRow(BuildContext context, WidgetRef ref, CartNotifier notifier) {
+    final remaining = ref.watch(remainingStockProvider(null));
+    final left = remaining[line.flavors.single.flavorId] ?? 0;
+    return Row(
+      children: [
+        Expanded(
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(line.title),
+            subtitle: Text(formatRupiah(line.total)),
+          ),
+        ),
+        QtyStepper(
+          name: line.title,
+          qty: line.qty,
+          onRemove: () =>
+              showErrors(context, notifier.changeLineQty(line.id, -1)),
+          onAdd: left > 0
+              ? () => showErrors(context, notifier.changeLineQty(line.id, 1))
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _bundleRow(BuildContext context, WidgetRef ref, CartNotifier notifier) {
+    return Row(
+      children: [
+        Expanded(
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(line.title),
+            subtitle: Text([
+              formatRupiah(line.total),
+              for (final f in line.flavors) '${f.qty}x ${f.name}',
+              'Ketuk untuk ubah rasa',
+            ].join('\n')),
+            onTap: () => _editBundle(context, ref),
+          ),
+        ),
+        IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          tooltip: 'Hapus ${line.title}',
+          onPressed: () => showErrors(context, notifier.removeLine(line.id)),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+    );
+  }
+}

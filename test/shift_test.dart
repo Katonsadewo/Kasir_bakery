@@ -5,7 +5,9 @@ import 'package:kasir_donat/core/app_exception.dart';
 import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
+import 'package:kasir_donat/data/repositories/settings_repository.dart';
 import 'package:kasir_donat/data/repositories/shift_repository.dart';
+import 'package:kasir_donat/domain/cart.dart';
 
 void main() {
   late AppDatabase db;
@@ -112,5 +114,34 @@ void main() {
     await shifts.openShift(user: budi, openingCash: 0);
     expect(await shifts.watchHistory(budi).first, hasLength(1));
     expect(await shifts.watchHistory(owner).first, hasLength(2));
+  });
+
+  test('tidak bisa ditutup selama keranjang berisi, juga oleh owner', () async {
+    final shift = await shifts.openShift(user: sari, openingCash: 1000);
+    final settings = SettingsRepository(db);
+    const cart = Cart(id: 'pesanan', lines: [
+      CartLine(
+        id: 'baris',
+        productId: 'p',
+        productName: 'Donat Topping',
+        unitPrice: 9000,
+        isBundle: false,
+        flavors: [
+          CartFlavor(flavorId: 'f', productId: 'p', name: 'Topping Oreo', qty: 1),
+        ],
+      ),
+    ]);
+    await settings.saveCartDraft(cart);
+    for (final actor in [sari, owner]) {
+      await expectLater(
+          shifts.closeShift(actor: actor, shiftId: shift.id, countedCash: 1000),
+          throwsA(isA<AppException>().having(
+              (e) => e.message, 'message', contains('belum dibayar'))));
+    }
+    expect((await shifts.watchOpenShift().first)!.shift.closedAt, isNull);
+
+    await settings.saveCartDraft(const Cart(id: 'pesanan'));
+    await shifts.closeShift(actor: sari, shiftId: shift.id, countedCash: 1000);
+    expect(await shifts.watchOpenShift().first, isNull);
   });
 }

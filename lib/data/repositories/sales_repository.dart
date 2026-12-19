@@ -69,14 +69,16 @@ class SalesRepository {
         throw const AppException('Buka shift dulu sebelum menjual.');
       }
 
-      await _validateLines(cart);
-      await _validateStock(cart, date);
+      final lines = await _verifiedLines(cart);
+      await _validateStock(Cart(id: cart.id, lines: lines), date);
 
       final total = cart.total;
       final received = payment.cashReceived;
       if (payment.method == 'cash' && (received == null || received < total)) {
         throw const AppException('Uang diterima kurang dari total.');
       }
+
+      final reference = payment.reference?.trim();
 
       final deviceId = await _settings.deviceId();
       await _db.into(_db.sales).insert(SalesCompanion.insert(
@@ -92,7 +94,7 @@ class SalesRepository {
             status: 'completed',
             note: Value(cart.note.isEmpty ? null : cart.note),
           ));
-      for (final line in cart.lines) {
+      for (final line in lines) {
         final itemId = newId();
         await _db.into(_db.saleItems).insert(SaleItemsCompanion.insert(
               id: itemId,
@@ -122,7 +124,9 @@ class SalesRepository {
             amount: total,
             cashReceived: Value(received),
             changeAmount: Value(received == null ? null : received - total),
-            reference: Value(payment.reference),
+            reference: Value(reference == null || reference.isEmpty
+                ? null
+                : reference),
           ));
       await _settings.clearCartDraft();
       return cart.id;
@@ -169,7 +173,9 @@ class SalesRepository {
     );
   }
 
-  Future<void> _validateLines(Cart cart) async {
+  /// Memeriksa harga dan isi tiap baris, lalu mengembalikannya dengan nama
+  /// terbaru dari database untuk disalin ke transaksi.
+  Future<List<CartLine>> _verifiedLines(Cart cart) async {
     final products = {
       for (final p in await _db.select(_db.products).get()) p.id: p,
     };
@@ -178,6 +184,7 @@ class SalesRepository {
     };
     final bundleItems = await _db.select(_db.bundleItems).get();
 
+    final verified = <CartLine>[];
     for (final line in cart.lines) {
       final product = products[line.productId];
       if (product == null || !product.isActive) {
@@ -190,15 +197,25 @@ class SalesRepository {
       }
 
       final counts = <String, int>{};
+      final named = <CartFlavor>[];
       for (final f in line.flavors) {
         final flavor = flavors[f.flavorId];
+        final single = products[f.productId];
         if (flavor == null ||
+            single == null ||
             !flavor.isActive ||
+            !single.isActive ||
             flavor.productId != f.productId) {
           throw AppException('Rasa ${f.name} tidak tersedia.');
         }
         if (f.qty <= 0) throw AppException('Jumlah ${f.name} tidak valid.');
         counts[f.productId] = (counts[f.productId] ?? 0) + f.qty;
+        named.add(CartFlavor(
+          flavorId: flavor.id,
+          productId: single.id,
+          name: flavorLabel(single.name, flavor.name),
+          qty: f.qty,
+        ));
       }
 
       final bool valid;
@@ -215,14 +232,24 @@ class SalesRepository {
       if (!valid) {
         throw AppException('Pilihan rasa ${line.title} belum sesuai isinya.');
       }
+      verified.add(CartLine(
+        id: line.id,
+        productId: product.id,
+        productName: product.name,
+        unitPrice: product.price,
+        isBundle: line.isBundle,
+        flavors: named,
+      ));
     }
+    return verified;
   }
 
   Future<void> _validateStock(Cart cart, String date) async {
     final levels = await _stock.levels(date);
+    final totals = cart.flavorTotals;
     for (final f in cart.lines.expand((l) => l.flavors)) {
       final available = levels[f.flavorId]?.available ?? 0;
-      if (cart.qtyOf(f.flavorId) > available) {
+      if (totals[f.flavorId]! > available) {
         throw AppException('Stok ${f.name} tinggal $available.');
       }
     }
