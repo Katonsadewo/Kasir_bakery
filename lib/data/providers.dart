@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/time.dart';
 import 'app_database.dart';
 import 'cart_provider.dart';
+import 'export/report_export_service.dart';
+import 'export/report_file_output.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/device_repository.dart';
 import 'repositories/report_repository.dart';
@@ -56,7 +58,17 @@ final salesRepositoryProvider = Provider<SalesRepository>((ref) =>
         clock: ref.watch(clockProvider)));
 
 final reportRepositoryProvider = Provider<ReportRepository>(
-    (ref) => ReportRepository(ref.watch(databaseProvider)));
+    (ref) => ReportRepository(ref.watch(databaseProvider),
+        clock: ref.watch(clockProvider)));
+
+/// Simpan dan bagikan berkas; diganti di tes.
+final reportFileOutputProvider =
+    Provider<ReportFileOutput>((ref) => const DeviceReportFileOutput());
+
+/// Unduh laporan, khusus owner.
+final reportExportServiceProvider = Provider<ReportExportService>((ref) =>
+    ReportExportService(ref.watch(reportRepositoryProvider),
+        ref.watch(reportFileOutputProvider)));
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
     (ref) => SettingsRepository(ref.watch(databaseProvider)));

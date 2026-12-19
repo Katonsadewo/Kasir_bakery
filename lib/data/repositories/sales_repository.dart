@@ -110,6 +110,46 @@ Selectable<SaleSummary> saleSummaries(AppDatabase db, Expression<bool> where) {
       ));
 }
 
+/// Isi transaksi yang memenuhi [where], per id transaksi, dalam urutan input.
+/// Dua query saja, berapa pun jumlah transaksinya.
+Future<Map<String, List<ReceiptItem>>> receiptItems(
+    AppDatabase db, Expression<bool> where) async {
+  final flavorRows = await (db.select(db.saleItemFlavors).join([
+    innerJoin(
+        db.saleItems, db.saleItems.id.equalsExp(db.saleItemFlavors.saleItemId),
+        useColumns: false),
+    innerJoin(db.sales, db.sales.id.equalsExp(db.saleItems.saleId),
+        useColumns: false),
+  ])
+        ..where(where)
+        ..orderBy([OrderingTerm.asc(db.saleItemFlavors.rowId)]))
+      .get();
+  final flavors = <String, List<SaleItemFlavor>>{};
+  for (final row in flavorRows) {
+    final flavor = row.readTable(db.saleItemFlavors);
+    (flavors[flavor.saleItemId] ??= []).add(flavor);
+  }
+
+  final itemRows = await (db.select(db.saleItems).join([
+    innerJoin(db.sales, db.sales.id.equalsExp(db.saleItems.saleId),
+        useColumns: false),
+    innerJoin(db.products, db.products.id.equalsExp(db.saleItems.productId)),
+  ])
+        ..where(where)
+        ..orderBy([OrderingTerm.asc(db.saleItems.rowId)]))
+      .get();
+  final result = <String, List<ReceiptItem>>{};
+  for (final row in itemRows) {
+    final item = row.readTable(db.saleItems);
+    (result[item.saleId] ??= []).add(ReceiptItem(
+      item,
+      flavors[item.id] ?? const [],
+      isBundle: row.readTable(db.products).kind == 'bundle',
+    ));
+  }
+  return result;
+}
+
 class SalesRepository {
   SalesRepository(this._db, {int Function() clock = nowMs})
       : _now = clock,
@@ -314,30 +354,12 @@ class SalesRepository {
   Future<Receipt> _receiptFrom(SaleSummary? summary, User viewer) async {
     if (summary == null) throw const AppException('Transaksi tidak ditemukan.');
     await _requireShiftAccess(viewer, summary.shift);
-    final items = await (_db.select(_db.saleItems)
-          ..where((t) => t.saleId.equals(summary.sale.id))
-          ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
-        .get();
-    final flavors = await (_db.select(_db.saleItemFlavors)
-          ..where((t) => t.saleItemId.isIn(items.map((i) => i.id)))
-          ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
-        .get();
-    final bundles = await (_db.select(_db.products)
-          ..where((t) => t.kind.equals('bundle')))
-        .get();
-    final bundleIds = {for (final b in bundles) b.id};
+    final items = await receiptItems(_db, _db.sales.id.equals(summary.sale.id));
 
     return Receipt(
       storeName: await _settings.storeName(),
       summary: summary,
-      items: [
-        for (final item in items)
-          ReceiptItem(
-            item,
-            flavors.where((f) => f.saleItemId == item.id).toList(),
-            isBundle: bundleIds.contains(item.productId),
-          ),
-      ],
+      items: items[summary.sale.id] ?? const [],
     );
   }
 

@@ -29,10 +29,23 @@ class StockRepository {
   final int Function() _now;
 
   Stream<Map<String, StockLevel>> watchLevels(String businessDate) =>
-      _query(businessDate).watch().map(_read);
+      _query(businessDate, businessDate).watch().map(_read);
 
   Future<Map<String, StockLevel>> levels(String businessDate) async =>
-      _read(await _query(businessDate).get());
+      _read(await _query(businessDate, businessDate).get());
+
+  /// Stok per tanggal lalu per id rasa, hanya yang ada catatannya. [from] dan
+  /// [to] termasuk.
+  Future<Map<String, Map<String, StockLevel>>> levelsBetween(
+      String from, String to) async {
+    final result = <String, Map<String, StockLevel>>{};
+    for (final row in await _query(from, to).get()) {
+      final date = row.readNullable<String>('business_date');
+      if (date == null) continue;
+      (result[date] ??= {})[row.read<String>('flavor_id')] = _level(row);
+    }
+    return result;
+  }
 
   /// Apakah produksi hari ini sudah pernah dicatat.
   Future<bool> hasProductionToday() async {
@@ -161,19 +174,29 @@ class StockRepository {
     throw const AppException('Rasa tidak ditemukan.');
   }
 
-  Selectable<QueryRow> _query(String businessDate) => _db.customSelect(
+  /// Satu baris per rasa per tanggal yang ada catatannya. Rasa tanpa catatan
+  /// tetap muncul sekali, dengan tanggal null dan jumlah 0.
+  Selectable<QueryRow> _query(String from, String to) => _db.customSelect(
         '''
-        SELECT f.id AS flavor_id,
-          COALESCE((SELECT SUM(d.produced_qty) FROM stock_days d
-            WHERE d.flavor_id = f.id AND d.business_date = ?1), 0) AS produced,
-          COALESCE((SELECT SUM(x.qty) FROM sale_item_flavors x
-            JOIN sale_items i ON i.id = x.sale_item_id
-            JOIN sales s ON s.id = i.sale_id
-            WHERE x.flavor_id = f.id AND s.business_date = ?1
-              AND s.status = 'completed'), 0) AS sold
+        SELECT f.id AS flavor_id, e.business_date AS business_date,
+          COALESCE(SUM(e.produced), 0) AS produced,
+          COALESCE(SUM(e.sold), 0) AS sold
         FROM flavors f
+        LEFT JOIN (
+          SELECT d.flavor_id, d.business_date,
+            d.produced_qty AS produced, 0 AS sold
+          FROM stock_days d
+          WHERE d.business_date BETWEEN ?1 AND ?2
+          UNION ALL
+          SELECT x.flavor_id, s.business_date, 0, x.qty
+          FROM sales s
+          JOIN sale_items i ON i.sale_id = s.id
+          JOIN sale_item_flavors x ON x.sale_item_id = i.id
+          WHERE s.business_date BETWEEN ?1 AND ?2 AND s.status = 'completed'
+        ) e ON e.flavor_id = f.id
+        GROUP BY f.id, e.business_date
         ''',
-        variables: [Variable.withString(businessDate)],
+        variables: [Variable.withString(from), Variable.withString(to)],
         readsFrom: {
           _db.flavors,
           _db.stockDays,
@@ -183,11 +206,11 @@ class StockRepository {
         },
       );
 
-  Map<String, StockLevel> _read(List<QueryRow> rows) => {
-        for (final row in rows)
-          row.read<String>('flavor_id'): StockLevel(
-            produced: row.read<int>('produced'),
-            sold: row.read<int>('sold'),
-          ),
-      };
+  Map<String, StockLevel> _read(List<QueryRow> rows) =>
+      {for (final row in rows) row.read<String>('flavor_id'): _level(row)};
+
+  StockLevel _level(QueryRow row) => StockLevel(
+        produced: row.read<int>('produced'),
+        sold: row.read<int>('sold'),
+      );
 }

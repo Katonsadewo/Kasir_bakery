@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/data/providers.dart';
+import 'package:kasir_donat/features/auth/login_screen.dart';
 import 'package:kasir_donat/features/home/home_screen.dart';
 import 'package:kasir_donat/features/shifts/close_shift_screen.dart';
 import 'package:kasir_donat/features/stock/stock_screen.dart';
@@ -106,6 +107,29 @@ void main() {
     expect(find.text('Mulai jualan'), findsOneWidget);
     await app.close();
   });
+
+  for (final stock in [
+    const <String, int>{},
+    const {'Klasik Original': 1},
+  ]) {
+    testWidgets(
+        'terkunci saat membuka shift, produksi '
+        '${stock.isEmpty ? 'kosong' : 'terisi'}: layar login utuh',
+        (tester) async {
+      final app =
+          await AppTester.start(tester, openShift: false, stock: stock);
+      await app.tapText('Buka shift');
+      await app.type(find.byType(TextField), '100000');
+      await app.tapAndLock(find.widgetWithText(FilledButton, 'Buka shift'));
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(StockScreen), findsNothing);
+
+      app.container.read(sessionProvider.notifier).start(app.shop.sari);
+      await app.settle();
+      expect(find.text('Mulai jualan'), findsOneWidget);
+      await app.close();
+    });
+  }
 
   testWidgets('beranda pemilik shift dan penanda pesanan', (tester) async {
     final app = await AppTester.start(tester, stock: {'Klasik Original': 1});

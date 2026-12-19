@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/navigation.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/providers.dart';
@@ -30,12 +31,10 @@ class _OpenShiftScreenState extends ConsumerState<OpenShiftScreen> {
           .openShift(user: user, openingCash: cash);
       final hasProduction = await stock.hasProductionToday();
       if (!mounted) return;
-      final navigator = Navigator.of(context);
       if (hasProduction) {
-        navigator.pop();
+        popIfCurrent(context);
       } else {
-        navigator.pushReplacement(MaterialPageRoute<void>(
-            builder: (_) => const StockScreen(firstProduction: true)));
+        replaceIfCurrent(context, const StockScreen(firstProduction: true));
       }
     } catch (e) {
       if (!mounted) return;

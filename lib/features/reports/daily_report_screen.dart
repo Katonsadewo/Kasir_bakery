@@ -7,6 +7,8 @@ import '../../core/widgets/load_error.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/device_repository.dart';
+import 'download_report_screen.dart';
+import 'report_dates.dart';
 import 'report_sections.dart';
 
 /// Laporan satu tanggal bisnis, khusus owner.
@@ -18,8 +20,6 @@ class DailyReportScreen extends ConsumerStatefulWidget {
 }
 
 class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
-  static const _firstDate = '2026-01-01';
-
   /// Tetap walau hari berganti, supaya angkanya tidak hilang selagi dibaca.
   late String _date = ref.read(businessDateProvider);
 
@@ -27,7 +27,7 @@ class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.parse(_date),
-      firstDate: DateTime.parse(_firstDate),
+      firstDate: DateTime.parse(firstReportDate),
       lastDate: DateTime.parse(today),
       currentDate: DateTime.parse(today),
     );
@@ -51,7 +51,7 @@ class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
                   _DateBar(
                     date: _date,
                     isToday: _date == today,
-                    onPrevious: _date.compareTo(_firstDate) > 0
+                    onPrevious: _date.compareTo(firstReportDate) > 0
                         ? () => setState(() => _date = addDays(_date, -1))
                         : null,
                     onNext: _date.compareTo(today) < 0
@@ -59,6 +59,16 @@ class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
                         : null,
                     onPick: () => _pickDate(today),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const DownloadReportScreen())),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48)),
+                    icon: const Icon(Icons.download),
+                    label: const Text('Unduh laporan'),
+                  ),
+                  const SizedBox(height: 4),
                   Expanded(child: _report()),
                 ],
               ),

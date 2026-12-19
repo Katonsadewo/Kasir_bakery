@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
+import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/features/auth/login_screen.dart';
 import 'package:kasir_donat/features/cashier/cashier_screen.dart';
 import 'package:kasir_donat/features/cashier/payment_screen.dart';
 import 'package:kasir_donat/features/cashier/receipt_screen.dart';
 import 'package:kasir_donat/features/cashier/receipt_text.dart';
+import 'package:kasir_donat/features/sales/sale_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widget_helpers.dart';
@@ -129,6 +132,25 @@ void main() {
     expect(find.byType(PaymentScreen), findsOneWidget);
     expect(isEnabled(tester, 'Selesai'), isTrue);
     expect(app.cart.pieces, 1);
+    await app.close();
+  });
+
+  testWidgets('terkunci saat menyimpan: layar login utuh, transaksi di riwayat',
+      (tester) async {
+    final app = await AppTester.start(tester, stock: {'Klasik Original': 5});
+    await app.openCashier();
+    await app.tap(tile('Klasik Original'));
+    await app.tapText(pay(6000));
+    await app.tapText('Uang pas');
+    await app.tapAndLock(find.text('Selesai'));
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(ReceiptScreen), findsNothing);
+
+    app.container.read(sessionProvider.notifier).start(app.shop.sari);
+    await app.settle();
+    expect(app.cart.isEmpty, isTrue);
+    await app.tapText('Riwayat hari ini');
+    expect(find.byType(SaleTile), findsOneWidget);
     await app.close();
   });
 

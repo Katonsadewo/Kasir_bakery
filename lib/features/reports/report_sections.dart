@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/breakpoints.dart';
 import '../../core/format.dart';
 import '../../data/repositories/report_repository.dart';
-import '../cashier/receipt_text.dart';
 import '../sales/sale_tile.dart';
 import '../shifts/shift_widgets.dart';
 

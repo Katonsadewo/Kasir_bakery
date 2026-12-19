@@ -26,7 +26,7 @@ class TestShop {
   late final shifts = ShiftRepository(db, clock: () => now);
   late final stock = StockRepository(db, clock: () => now);
   late final sales = SalesRepository(db, clock: () => now);
-  late final reports = ReportRepository(db);
+  late final reports = ReportRepository(db, clock: () => now);
   late final settings = SettingsRepository(db);
   late final device = DeviceRepository(db, clock: () => now);
   late final User owner, sari;

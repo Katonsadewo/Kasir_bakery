@@ -4,7 +4,6 @@ import '../../core/format.dart';
 import '../../core/time.dart';
 import '../../data/repositories/sales_repository.dart';
 import '../cashier/receipt_card.dart';
-import '../cashier/receipt_text.dart';
 import 'sale_detail_screen.dart';
 
 /// Satu transaksi di daftar; ketuk untuk membuka struknya.

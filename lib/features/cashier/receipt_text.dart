@@ -6,9 +6,6 @@ import '../../data/repositories/sales_repository.dart';
 String receiptItemTitle(ReceiptItem item) =>
     item.isBundle ? item.item.productName : item.flavors.single.flavorName;
 
-String paymentMethodLabel(String method) =>
-    method == 'cash' ? 'Tunai' : 'QRIS';
-
 /// Struk sebagai teks untuk WhatsApp (*tebal*).
 String receiptText(Receipt receipt) {
   final sale = receipt.sale;

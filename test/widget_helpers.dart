@@ -118,6 +118,21 @@ class AppTester {
     await settle();
   }
 
+  /// Menekan [button] lalu mengunci saat itu juga, sehingga penyimpanan
+  /// selesai selagi layarnya masih dalam animasi menutup.
+  Future<void> tapAndLock(Finder button) async {
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    container.read(sessionProvider.notifier).lock();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)));
+    }
+    await settle();
+  }
+
   /// Mengunci, lalu masuk sebagai [user].
   Future<void> switchTo(User user) async {
     await lock();

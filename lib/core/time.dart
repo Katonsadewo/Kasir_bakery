@@ -5,11 +5,13 @@ const _wib = Duration(hours: 7);
 
 int nowMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
-DateTime _toWib(int epochMs) =>
+/// Jam dan tanggal WIB dari epoch milidetik UTC (bertanda UTC, jangan diubah
+/// zona waktunya lagi).
+DateTime toWib(int epochMs) =>
     DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true).add(_wib);
 
 /// Tanggal bisnis (YYYY-MM-DD, WIB) dari epoch milidetik UTC.
-String businessDateOf(int epochMs) => businessDateFrom(_toWib(epochMs));
+String businessDateOf(int epochMs) => businessDateFrom(toWib(epochMs));
 
 /// Tanggal kalender [d] sebagai YYYY-MM-DD, tanpa mengubah zona waktu.
 String businessDateFrom(DateTime d) {
@@ -27,11 +29,11 @@ Duration untilNextBusinessDate(int epochMs) {
 
 /// Contoh: "19 Des 2026, 08.00" (WIB).
 String formatDateTimeWib(int epochMs) =>
-    DateFormat('d MMM yyyy, HH.mm', 'id_ID').format(_toWib(epochMs));
+    DateFormat('d MMM yyyy, HH.mm', 'id_ID').format(toWib(epochMs));
 
 /// Contoh: "08.00" (WIB).
 String formatTimeWib(int epochMs) =>
-    DateFormat('HH.mm', 'id_ID').format(_toWib(epochMs));
+    DateFormat('HH.mm', 'id_ID').format(toWib(epochMs));
 
 /// "2026-12-19" -> "Sabtu, 19 Des 2026".
 String formatBusinessDate(String date) =>
@@ -40,6 +42,16 @@ String formatBusinessDate(String date) =>
 /// Tanggal bisnis [days] hari setelah (atau sebelum bila minus) [date].
 String addDays(String date, int days) =>
     businessDateFrom(_calendarDate(date).add(Duration(days: days)));
+
+/// Awal tanggal bisnis [date] (00.00 WIB) sebagai epoch milidetik UTC.
+int startOfBusinessDate(String date) =>
+    _calendarDate(date).subtract(_wib).millisecondsSinceEpoch;
+
+/// Apakah [date] tanggal kalender sungguhan berformat YYYY-MM-DD.
+bool isBusinessDate(String date) =>
+    RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
+    // "2026-02-31" dibaca Dart sebagai 3 Maret.
+    businessDateFrom(_calendarDate(date)) == date;
 
 /// Dalam UTC supaya hitungan hari tidak terpengaruh zona waktu perangkat.
 DateTime _calendarDate(String date) => DateTime.parse('${date}T00:00:00Z');

@@ -76,6 +76,20 @@ void main() {
     await app.close();
   });
 
+  testWidgets('pesanan belum dibayar: tombol ganti peran mati',
+      (tester) async {
+    final app = await AppTester.start(tester,
+        openShift: false,
+        stock: {'Klasik Original': 2},
+        arrange: (shop) => shop.settings
+            .saveCartDraft(shop.cart([shop.single('Klasik Original', 1)])));
+    await app.tapText('Pengaturan');
+    expect(isEnabled(tester, 'Jadikan perangkat stok'), isFalse);
+    expect(find.textContaining('Masih ada pesanan belum dibayar'),
+        findsOneWidget);
+    await app.close();
+  });
+
   testWidgets('shift terbuka selagi mengetik PIN: ditolak lapisan data',
       (tester) async {
     final app = await AppTester.start(tester, openShift: false);

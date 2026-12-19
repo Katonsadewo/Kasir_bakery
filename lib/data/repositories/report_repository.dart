@@ -1,9 +1,15 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
+import '../../core/ids.dart';
 import '../../core/time.dart';
+import '../../domain/report_period.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
 import 'sales_repository.dart';
+import 'settings_repository.dart';
+import 'shift_repository.dart';
 import 'stock_repository.dart';
 
 /// Penjualan satu jenis satuan atau paket.
@@ -57,14 +63,27 @@ class CashierReport {
   final int total;
 }
 
+/// Penjualan satu tanggal bisnis.
+class DayReport {
+  const DayReport(
+      {required this.businessDate, required this.count, required this.total});
+
+  final String businessDate;
+  final int count;
+  final int total;
+}
+
+/// Stok satu rasa pada satu tanggal bisnis.
 class StockReport {
   const StockReport({
+    required this.businessDate,
     required this.flavorId,
     required this.name,
     required this.level,
     required this.counted,
   });
 
+  final String businessDate;
   final String flavorId;
   final String name;
 
@@ -79,25 +98,36 @@ class StockReport {
       counted == null ? null : counted! - level.available;
 }
 
-/// Laporan satu tanggal bisnis. Semua angka penjualan hanya dari transaksi
-/// completed; yang divoid ada di [voided].
-class DailyReport {
-  const DailyReport({
-    required this.businessDate,
+/// Laporan harian adalah laporan periode satu hari.
+typedef DailyReport = PeriodReport;
+
+/// Laporan satu periode tanggal bisnis, dipakai layar laporan dan berkas
+/// unduhan. Semua angka penjualan hanya dari transaksi completed; yang divoid
+/// ada di [voided].
+class PeriodReport {
+  const PeriodReport({
+    required this.period,
+    required this.storeName,
     required this.total,
     required this.saleCount,
+    required this.days,
     required this.products,
     required this.flavors,
     required this.methods,
     required this.cashiers,
     required this.voided,
     required this.stock,
-    required this.hasOpenShift,
+    required this.sales,
+    required this.shifts,
   });
 
-  final String businessDate;
+  final ReportPeriod period;
+  final String storeName;
   final int total;
   final int saleCount;
+
+  /// Setiap tanggal dalam periode, termasuk yang tanpa penjualan.
+  final List<DayReport> days;
 
   /// Urutan menu.
   final List<ProductReport> products;
@@ -110,26 +140,57 @@ class DailyReport {
   /// Terbaru lebih dulu.
   final List<SaleSummary> voided;
 
-  /// Rasa yang diproduksi, terjual, atau dihitung hari itu, urutan menu.
+  /// Rasa yang diproduksi, terjual, atau dihitung per tanggal, urutan menu.
   final List<StockReport> stock;
 
-  /// Masih ada shift terbuka untuk tanggal ini, jadi sisa belum final.
-  final bool hasOpenShift;
+  /// Semua transaksi beserta isinya, termasuk yang divoid; terlama lebih dulu.
+  final List<Receipt> sales;
+
+  /// Shift yang dibuka dalam periode atau punya transaksi dalam periode;
+  /// terlama lebih dulu.
+  final List<ShiftWithUser> shifts;
+
+  /// Tanggal laporan harian.
+  String get businessDate => period.from;
+
+  /// Masih ada shift terbuka untuk periode ini, jadi sisa belum final.
+  bool get hasOpenShift => shifts.any((s) => s.shift.status == 'open');
 
   int get voidedCount => voided.length;
   int get voidedTotal => voided.fold(0, (sum, s) => sum + s.sale.total);
+
+  /// Total satu cara bayar: cash atau qris.
+  int methodTotal(String method) => methods
+      .where((m) => m.method == method)
+      .fold(0, (sum, m) => sum + m.total);
 }
+
+/// Jenis berkas unduhan. Nama enum = ekstensi berkas.
+enum ExportFormat {
+  xlsx('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+  pdf('application/pdf');
+
+  const ExportFormat(this.mimeType);
+  final String mimeType;
+}
+
+/// Cara berkas keluar dari aplikasi. Nama enum = nilai di audit_log.
+enum ExportMethod { simpan, bagikan }
 
 /// Laporan khusus owner. Dikelompokkan menurut business_date transaksi,
 /// bukan waktu shift.
 class ReportRepository {
-  ReportRepository(this._db)
-      : _auth = AuthRepository(_db),
-        _stock = StockRepository(_db);
+  ReportRepository(this._db, {int Function() clock = nowMs})
+      : _now = clock,
+        _auth = AuthRepository(_db, clock: clock),
+        _stock = StockRepository(_db, clock: clock),
+        _settings = SettingsRepository(_db);
 
   final AppDatabase _db;
+  final int Function() _now;
   final AuthRepository _auth;
   final StockRepository _stock;
+  final SettingsRepository _settings;
 
   Stream<DailyReport> watchDaily({
     required User actor,
@@ -148,6 +209,7 @@ class ReportRepository {
             _db.users,
             _db.products,
             _db.flavors,
+            _db.appSettings,
           })
           .watch()
           .asyncMap((_) => daily(actor: actor, businessDate: businessDate));
@@ -155,87 +217,127 @@ class ReportRepository {
   Future<DailyReport> daily({
     required User actor,
     required String businessDate,
+  }) =>
+      period(actor: actor, period: ReportPeriod.today(businessDate));
+
+  Future<PeriodReport> period({
+    required User actor,
+    required ReportPeriod period,
   }) {
     // Satu transaksi supaya semua angka berasal dari saat yang sama.
     return _db.transaction(() async {
       await _auth.requireOwner(actor.id);
-      final all = await saleSummaries(
-              _db, _db.sales.businessDate.equals(businessDate))
-          .get();
-      final completed = [
-        for (final s in all)
-          if (!s.isVoided) s,
+      final storeName = await _settings.storeName();
+      final inPeriod =
+          _db.sales.businessDate.isBetweenValues(period.from, period.to);
+      final newestFirst = await saleSummaries(_db, inPeriod).get();
+      final items = await receiptItems(_db, inPeriod);
+      final sales = [
+        for (final summary in newestFirst.reversed)
+          Receipt(
+            storeName: storeName,
+            summary: summary,
+            items: items[summary.sale.id] ?? const [],
+          ),
       ];
+      final completed = [
+        for (final s in sales)
+          if (!s.summary.isVoided) s,
+      ];
+      final summaries = [for (final s in completed) s.summary];
 
-      return DailyReport(
-        businessDate: businessDate,
+      return PeriodReport(
+        period: period,
+        storeName: storeName,
         total: completed.fold(0, (sum, s) => sum + s.sale.total),
         saleCount: completed.length,
-        products: await _products(businessDate),
-        flavors: await _flavors(businessDate),
-        methods: _methods(completed),
-        cashiers: _cashiers(completed),
+        days: _days(period, summaries),
+        products: await _products(completed),
+        flavors: await _flavors(completed),
+        methods: _methods(summaries),
+        cashiers: _cashiers(summaries),
         voided: [
-          for (final s in all)
+          for (final s in newestFirst)
             if (s.isVoided) s,
         ],
-        stock: await _stockOf(businessDate),
-        hasOpenShift: all.any((s) => s.isShiftOpen) ||
-            await _hasShiftOpenedOn(businessDate),
+        stock: await _stockOf(period),
+        sales: sales,
+        shifts: await _shifts(period, inPeriod),
       );
     });
   }
 
-  Expression<bool> _completedOn(String businessDate) =>
-      _db.sales.businessDate.equals(businessDate) &
-      _db.sales.status.equals('completed');
+  /// Mencatat unduhan laporan. Dipanggil setelah berkas benar-benar disimpan
+  /// atau dibagikan.
+  Future<void> recordExport({
+    required User actor,
+    required ReportPeriod period,
+    required ExportFormat format,
+    required ExportMethod method,
+  }) {
+    return _db.transaction(() async {
+      await _auth.requireOwner(actor.id);
+      await _db.into(_db.auditLog).insert(AuditLogCompanion.insert(
+            id: newId(),
+            userId: Value(actor.id),
+            action: 'export_report',
+            entity: 'report',
+            detail: Value(jsonEncode({
+              'format': format.name,
+              'from': period.from,
+              'to': period.to,
+              'cara': method.name,
+            })),
+            createdAt: _now(),
+          ));
+    });
+  }
 
-  /// Dikelompokkan per id; namanya diambil dari salinan transaksi terakhir,
-  /// jadi ganti nama di tengah hari tidak memecah baris.
-  Future<List<ProductReport>> _products(String businessDate) async {
-    final rows = await (_db.select(_db.saleItems).join([
-      innerJoin(_db.sales, _db.sales.id.equalsExp(_db.saleItems.saleId)),
-      innerJoin(
-          _db.products, _db.products.id.equalsExp(_db.saleItems.productId)),
-    ])
-          ..where(_completedOn(businessDate))
-          ..orderBy([
-            OrderingTerm.asc(_db.products.sortOrder),
-            OrderingTerm.asc(_db.sales.createdAt),
-            OrderingTerm.asc(_db.saleItems.rowId),
-          ]))
-        .get();
-    final result = <String, ProductReport>{};
-    for (final row in rows) {
-      final item = row.readTable(_db.saleItems);
-      final previous = result[item.productId];
-      result[item.productId] = ProductReport(
-        productId: item.productId,
-        name: item.productName,
-        isBundle: row.readTable(_db.products).kind == 'bundle',
-        qty: (previous?.qty ?? 0) + item.qty,
-        total: (previous?.total ?? 0) + item.lineTotal,
+  List<DayReport> _days(ReportPeriod period, List<SaleSummary> completed) {
+    final result = {
+      for (final date in period.dates)
+        date: DayReport(businessDate: date, count: 0, total: 0),
+    };
+    for (final SaleSummary(:sale) in completed) {
+      final previous = result[sale.businessDate]!;
+      result[sale.businessDate] = DayReport(
+        businessDate: sale.businessDate,
+        count: previous.count + 1,
+        total: previous.total + sale.total,
       );
     }
     return result.values.toList();
   }
 
-  Future<List<FlavorReport>> _flavors(String businessDate) async {
-    final rows = await (_db.select(_db.saleItemFlavors).join([
-      innerJoin(_db.saleItems,
-          _db.saleItems.id.equalsExp(_db.saleItemFlavors.saleItemId)),
-      innerJoin(_db.sales, _db.sales.id.equalsExp(_db.saleItems.saleId)),
-    ])
-          ..where(_completedOn(businessDate))
-          ..orderBy([
-            OrderingTerm.asc(_db.sales.createdAt),
-            OrderingTerm.asc(_db.saleItemFlavors.rowId),
-          ]))
+  /// Dikelompokkan per id; namanya diambil dari salinan transaksi terakhir,
+  /// jadi ganti nama di tengah periode tidak memecah baris.
+  Future<List<ProductReport>> _products(List<Receipt> completed) async {
+    final result = <String, ProductReport>{};
+    for (final line in completed.expand((s) => s.items)) {
+      final item = line.item;
+      final previous = result[item.productId];
+      result[item.productId] = ProductReport(
+        productId: item.productId,
+        name: item.productName,
+        isBundle: line.isBundle,
+        qty: (previous?.qty ?? 0) + item.qty,
+        total: (previous?.total ?? 0) + item.lineTotal,
+      );
+    }
+    final menu = await (_db.select(_db.products)
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
         .get();
+    return [
+      for (final product in menu)
+        if (result[product.id] case final report?) report,
+    ];
+  }
+
+  Future<List<FlavorReport>> _flavors(List<Receipt> completed) async {
     final names = <String, String>{};
     final counts = <String, int>{};
-    for (final row in rows) {
-      final flavor = row.readTable(_db.saleItemFlavors);
+    for (final flavor
+        in completed.expand((s) => s.items).expand((i) => i.flavors)) {
       names[flavor.flavorId] = flavor.flavorName;
       counts[flavor.flavorId] = (counts[flavor.flavorId] ?? 0) + flavor.qty;
     }
@@ -274,36 +376,58 @@ class ReportRepository {
     return result.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  Future<List<StockReport>> _stockOf(String businessDate) async {
-    final levels = await _stock.levels(businessDate);
+  Future<List<StockReport>> _stockOf(ReportPeriod period) async {
+    final levels = await _stock.levelsBetween(period.from, period.to);
     final counts = await (_db.select(_db.stockDays)
           ..where((t) =>
-              t.businessDate.equals(businessDate) & t.leftoverQty.isNotNull())
+              t.businessDate.isBetweenValues(period.from, period.to) &
+              t.leftoverQty.isNotNull())
           ..orderBy([
             (t) => OrderingTerm.asc(t.createdAt),
             (t) => OrderingTerm.asc(t.rowId),
           ]))
         .get();
     // Entri yang lebih baru menimpa yang lama.
-    final counted = {for (final c in counts) c.flavorId: c.leftoverQty!};
+    final counted = {
+      for (final c in counts) (c.businessDate, c.flavorId): c.leftoverQty!,
+    };
+    final flavors = await _stock.flavorNames();
     return [
-      for (final (:flavorId, :name) in await _stock.flavorNames())
-        if (levels[flavorId]!.produced != 0 ||
-            levels[flavorId]!.sold != 0 ||
-            counted.containsKey(flavorId))
-          StockReport(
-            flavorId: flavorId,
-            name: name,
-            level: levels[flavorId]!,
-            counted: counted[flavorId],
-          ),
+      for (final date in levels.keys.toList()..sort())
+        for (final (:flavorId, :name) in flavors)
+          if (levels[date]![flavorId] case final level?)
+            if (level.produced != 0 ||
+                level.sold != 0 ||
+                counted.containsKey((date, flavorId)))
+              StockReport(
+                businessDate: date,
+                flavorId: flavorId,
+                name: name,
+                level: level,
+                counted: counted[(date, flavorId)],
+              ),
     ];
   }
 
-  Future<bool> _hasShiftOpenedOn(String businessDate) async {
-    final open = await (_db.select(_db.shifts)
-          ..where((t) => t.status.equals('open')))
+  Future<List<ShiftWithUser>> _shifts(
+      ReportPeriod period, Expression<bool> salesInPeriod) async {
+    final withSales = _db.selectOnly(_db.sales)
+      ..addColumns([_db.sales.shiftId])
+      ..where(salesInPeriod);
+    final openedAt = _db.shifts.openedAt;
+    final rows = await (_db.select(_db.shifts).join([
+      innerJoin(_db.users, _db.users.id.equalsExp(_db.shifts.userId)),
+    ])
+          ..where((openedAt.isBiggerOrEqualValue(
+                      startOfBusinessDate(period.from)) &
+                  openedAt.isSmallerThanValue(
+                      startOfBusinessDate(addDays(period.to, 1)))) |
+              _db.shifts.id.isInQuery(withSales))
+          ..orderBy([OrderingTerm.asc(openedAt)]))
         .get();
-    return open.any((s) => businessDateOf(s.openedAt) == businessDate);
+    return [
+      for (final row in rows)
+        ShiftWithUser(row.readTable(_db.shifts), row.readTable(_db.users)),
+    ];
   }
 }

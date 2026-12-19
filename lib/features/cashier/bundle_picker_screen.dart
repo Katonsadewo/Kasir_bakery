@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/format.dart';
+import '../../core/navigation.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/qty_stepper.dart';
 import '../../data/app_database.dart';
@@ -49,7 +50,7 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
       await ref.read(cartProvider.notifier).saveBundle(
           widget.bundle.product, _selection,
           lineId: widget.line?.id);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) popIfCurrent(context);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

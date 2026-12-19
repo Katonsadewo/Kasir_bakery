@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/format.dart';
+import '../../core/navigation.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/providers.dart';
@@ -44,9 +45,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     setState(() => _busy = true);
     try {
       final saleId = await ref.read(cartProvider.notifier).checkout(payment);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-          builder: (_) => ReceiptScreen(saleId: saleId)));
+      // Bila terkunci selagi menyimpan, transaksinya ada di riwayat.
+      if (mounted) replaceIfCurrent(context, ReceiptScreen(saleId: saleId));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/navigation.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/qty_stepper.dart';
 import '../../core/widgets/text_dialog.dart';
@@ -112,7 +113,8 @@ class PayButton extends ConsumerWidget {
   Future<void> _pay(BuildContext context, WidgetRef ref) async {
     // Ketukan terakhir mungkin masih disimpan; totalnya harus ikut.
     await ref.read(cartProvider.notifier).settled();
-    if (!context.mounted) return;
+    // Bisa terkunci selagi menunggu; jangan buka di atas layar login.
+    if (!context.mounted || !isCurrentScreen(context)) return;
     final cart = ref.read(cartProvider).valueOrNull;
     if (cart == null || cart.isEmpty) return;
     final navigator = Navigator.of(context);

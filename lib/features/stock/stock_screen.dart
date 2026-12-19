@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/navigation.dart';
 import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/confirm_dialog.dart';
@@ -71,7 +72,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
               ? 'Koreksi tersimpan.'
               : 'Produksi tersimpan.');
       if (widget.firstProduction) {
-        Navigator.of(context).pop();
+        popIfCurrent(context);
         return;
       }
     } catch (e) {
@@ -87,7 +88,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       message: 'Jumlah yang sudah diisi belum disimpan dan akan hilang.',
       action: 'Keluar',
     );
-    if (leave && mounted) Navigator.of(context).pop();
+    if (leave && mounted) popIfCurrent(context);
   }
 
   @override
