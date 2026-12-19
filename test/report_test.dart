@@ -34,11 +34,7 @@ void main() {
   test('total = per metode = per kasir = per produk, void terpisah', () async {
     final budi = await shop.addCashier('Budi', '2222');
     final first = await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({
-      'Klasik Original': 20,
-      'Topping Oreo': 20,
-      'Topping Keju': 20,
-    });
+    await shop.produce({'Donat': 60, 'Bomboloni': 5});
     await shop.sell([
       shop.single('Topping Oreo', 2),
       shop.bundle(
@@ -54,8 +50,7 @@ void main() {
       actor: shop.sari,
       shiftId: first.id,
       countedCash: 58000,
-      leftovers: shop.counts(
-          {'Klasik Original': 16, 'Topping Oreo': 14, 'Topping Keju': 20}),
+      leftovers: shop.counts({'Donat': 50, 'Bomboloni': 4}),
     );
     final second = await shop.shifts.openShift(user: budi, openingCash: 0);
     await shop.sell([
@@ -100,9 +95,8 @@ void main() {
               s.difference
             )),
         [
-          ('Klasik Original', 20, 7, 13, 16, 3),
-          ('Topping Oreo', 20, 5, 15, 14, -1),
-          ('Topping Keju', 20, 3, 17, 20, 3),
+          ('Donat', 60, 15, 45, 50, 5),
+          ('Bomboloni', 5, 0, 5, 4, -1),
         ]);
     // Sisa dihitung masih dari shift pertama; penandanya shift kedua.
     expect(r.hasOpenShift, isTrue);
@@ -110,8 +104,7 @@ void main() {
       actor: budi,
       shiftId: second.id,
       countedCash: 0,
-      leftovers: shop.counts(
-          {'Klasik Original': 13, 'Topping Oreo': 15, 'Topping Keju': 17}),
+      leftovers: shop.counts({'Donat': 45, 'Bomboloni': 5}),
     );
     final done = await report();
     expect(done.hasOpenShift, isFalse);
@@ -121,11 +114,11 @@ void main() {
   test('menurut tanggal transaksi, juga penanda shift terbuka', () async {
     shop.now = wib(19, 20);
     await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 5});
+    await shop.produce({'Donat': 5});
     await shop.sell([shop.single('Topping Oreo', 1)]);
     shop.now = wib(20, 0, 10);
     expect((await report('2026-12-20')).hasOpenShift, isFalse);
-    await shop.produce({'Topping Oreo': 5});
+    await shop.produce({'Donat': 5});
     await shop.sell([shop.single('Topping Oreo', 2)]);
 
     expect((await report('2026-12-19')).total, 9000);
@@ -137,7 +130,7 @@ void main() {
   test('ganti nama dan nonaktif tidak memecah atau menghilangkan baris',
       () async {
     await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 5, 'Topping Keju': 1});
+    await shop.produce({'Donat': 6});
     await shop.sell([shop.single('Topping Oreo', 1)]);
     final oreo = db.update(db.flavors)
       ..where((t) => t.id.equals(shop.flavors['Topping Oreo']!.id));
@@ -150,10 +143,8 @@ void main() {
     final r = await report();
     expect(r.products.map((p) => (p.name, p.qty)), [('Donat Topping', 3)]);
     expect(r.flavors.map((f) => (f.name, f.qty)), [('Topping Oreo Baru', 3)]);
-    expect(r.stock.map((s) => (s.name, s.level.available, s.counted)), [
-      ('Topping Oreo Baru', 2, null),
-      ('Topping Keju', 1, null),
-    ]);
+    expect(r.stock.map((s) => (s.name, s.level.available, s.counted)),
+        [('Donat', 3, null)]);
   });
 
   test('hanya owner aktif, diperiksa dari database', () async {
@@ -175,7 +166,7 @@ void main() {
 
   test('provider: kasir ditolak, owner mendapat pembaruan', () async {
     final shift = await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 5});
+    await shop.produce({'Donat': 5});
     final container = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(db),
       clockProvider.overrideWithValue(() => shop.now),
@@ -201,7 +192,7 @@ void main() {
         actor: shop.sari,
         shiftId: shift.id,
         countedCash: 0,
-        leftovers: shop.counts({'Topping Oreo': 4}));
+        leftovers: shop.counts({'Donat': 4}));
     await pumpEventQueue(times: 100);
     final last = container.read(provider).value!;
     expect(last.hasOpenShift, isFalse);

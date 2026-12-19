@@ -80,7 +80,7 @@ void main() {
   });
 
   test('menunggu keranjang yang masih disimpan', () async {
-    await shop.produce({'Topping Oreo': 5});
+    await shop.produce({'Donat': 5});
     final container = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(shop.db),
       clockProvider.overrideWithValue(() => shop.now),
@@ -106,7 +106,7 @@ void main() {
     await change(DeviceRole.stock);
     await expectLater(shop.shifts.openShift(user: shop.sari, openingCash: 0),
         throwsApp('perangkat stok'));
-    await shop.produce({'Topping Oreo': 5});
+    await shop.produce({'Donat': 5});
 
     // Walau ada shift terbuka, misal dari data yang tidak wajar.
     await shop.forceRole(DeviceRole.cashier);

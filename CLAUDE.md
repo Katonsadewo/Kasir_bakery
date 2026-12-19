@@ -6,7 +6,9 @@ Aplikasi kasir (POS) untuk satu toko donat/bomboloni di Jakarta. Android dulu (H
 - Uang = INTEGER rupiah (tanpa desimal). Waktu = epoch ms UTC; `business_date` = YYYY-MM-DD WIB.
 - Transaksi selesai tidak pernah diubah/dihapus. Void = completed -> voided dengan PIN owner + alasan; stok kembali.
 - Nama dan harga disalin (snapshot) ke `sale_items`/`sale_item_flavors`.
-- **Stok tidak boleh minus.** Rasa stok 0 tidak bisa dijual; jumlah dibatasi sisa stok. Stok terjual dihitung dari `sale_item_flavors` transaksi completed, bukan disimpan. `stock_days` hanya ditambah.
+- **Stok dihitung per stok induk, bukan per rasa:** Donat (Klasik, Topping) dan Bomboloni (Classic, Premium). Tiap pcs rasa, satuan atau isi paket, mengurangi 1 stok induknya. Produksi, koreksi, dan sisa akhir hari dicatat per induk; mulai dari 0 tiap hari.
+- **Stok induk tidak boleh minus.** Checkout memeriksa total pcs seluruh keranjang per induk. Stok terjual dihitung dari salinan `stock_item_id` di `sale_item_flavors` transaksi completed, bukan disimpan. `stock_days` hanya ditambah.
+- Rasa bisa ditandai habis untuk hari ini walau stok induknya masih ada (`flavor_marks`, hanya ditambah, entri terbaru berlaku); aktif lagi besoknya atau dibatalkan manual. Rasa habis ditolak saat checkout. Jumlah topping tidak dihitung.
 - Hanya **satu perangkat kasir** pada satu waktu; perangkat lain hanya cek/input stok dan lihat laporan. Pergantian peran: tutup shift dan sinkron dulu.
 - Paket (bundle) punya menu sendiri di tab Paket, dipilih manual; harga tetap, rasa dipilih per jenis sebanyak isi paket. Tidak ada paket isi 12. Mix Bomboloni = Rp 62.000.
 - Pembayaran: tunai dan QRIS fisik (kasir menandai lunas manual). Tanpa pajak, tanpa pre-order, tanpa printer (struk di layar + WhatsApp).

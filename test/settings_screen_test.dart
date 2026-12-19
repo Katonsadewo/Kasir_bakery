@@ -69,7 +69,7 @@ void main() {
 
   testWidgets('shift masih terbuka: tombol ganti peran mati',
       (tester) async {
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 2});
+    final app = await AppTester.start(tester, stock: {'Donat': 2});
     await app.tapText('Pengaturan');
     expect(isEnabled(tester, 'Jadikan perangkat stok'), isFalse);
     expect(find.textContaining('Shift Sari masih terbuka'), findsOneWidget);
@@ -80,7 +80,7 @@ void main() {
       (tester) async {
     final app = await AppTester.start(tester,
         openShift: false,
-        stock: {'Klasik Original': 2},
+        stock: {'Donat': 2},
         arrange: (shop) => shop.settings
             .saveCartDraft(shop.cart([shop.single('Klasik Original', 1)])));
     await app.tapText('Pengaturan');

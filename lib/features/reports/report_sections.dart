@@ -68,8 +68,8 @@ class ReportBody extends StatelessWidget {
         ),
       if (report.stock.isNotEmpty)
         _Section(
-          title: 'Stok per rasa',
-          note: 'Selisih = sisa dihitung dikurangi sisa di aplikasi.',
+          title: 'Stok Donat dan Bomboloni',
+          note: 'Selisih = sisa dihitung dikurangi sisa menurut aplikasi.',
           children: [for (final s in report.stock) _StockRow(stock: s)],
         ),
     ];
@@ -194,19 +194,18 @@ class _StockRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(stock.name, style: Theme.of(context).textTheme.titleMedium),
-          Text('Produksi ${level.produced} · Terjual ${level.sold} · '
-              'Sisa aplikasi ${level.available}'),
-          if (counted == null || difference == null)
-            const Text('Sisa belum dihitung')
-          else
-            Text(
-              'Sisa dihitung $counted · ${_differenceLabel(difference)}',
-              style: difference == 0
+          AmountRow('Produksi', '${level.produced}'),
+          AmountRow('Terjual', '${level.sold}'),
+          AmountRow('Sisa menurut aplikasi', '${level.available}'),
+          AmountRow('Sisa dihitung', '${counted ?? 'Belum dihitung'}'),
+          if (difference != null)
+            AmountRow(
+              'Selisih',
+              _differenceLabel(difference),
+              bold: difference != 0,
+              color: difference == 0
                   ? null
-                  : TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  : Theme.of(context).colorScheme.error,
             ),
         ],
       ),

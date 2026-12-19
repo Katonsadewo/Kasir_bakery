@@ -8,13 +8,13 @@ import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/info_card.dart';
-import '../../data/app_database.dart';
 import '../../data/providers.dart';
-import '../../data/repositories/stock_repository.dart';
+import '../cashier/cart_actions.dart';
 
 enum _Mode { production, correction }
 
-/// Stok hari ini per rasa: tambah produksi, atau koreksi salah ketik.
+/// Stok induk hari ini (tambah produksi atau koreksi salah ketik), dan tanda
+/// habis per rasa.
 class StockScreen extends ConsumerStatefulWidget {
   const StockScreen({super.key, this.firstProduction = false});
 
@@ -26,13 +26,16 @@ class StockScreen extends ConsumerStatefulWidget {
 }
 
 class _StockScreenState extends ConsumerState<StockScreen> {
-  /// Isian per mode dan id rasa. Disimpan di sini, dan terpisah per mode,
+  /// Isian per mode dan id stok induk. Disimpan di sini, dan terpisah per mode,
   /// supaya tidak hilang saat stok berubah dan tidak tertukar tandanya.
   final _inputs = {
     for (final mode in _Mode.values) mode: <String, TextEditingController>{},
   };
   _Mode _mode = _Mode.production;
   bool _busy = false;
+
+  /// Id rasa yang tandanya sedang disimpan, supaya ketuk ganda diabaikan.
+  final _marking = <String>{};
 
   @override
   void dispose() {
@@ -42,8 +45,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     super.dispose();
   }
 
-  TextEditingController _inputOf(String flavorId) =>
-      _inputs[_mode]!.putIfAbsent(flavorId, TextEditingController.new);
+  TextEditingController _inputOf(String stockItemId) =>
+      _inputs[_mode]!.putIfAbsent(stockItemId, TextEditingController.new);
 
   /// Jumlah yang diisi (lebih dari 0) untuk satu mode.
   Map<String, int> _filled(_Mode mode) => {
@@ -81,6 +84,17 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// Langsung tersimpan, terpisah dari isian produksi.
+  Future<void> _mark(String flavorId, bool soldOut) async {
+    final actor = ref.read(sessionProvider);
+    if (actor == null || !_marking.add(flavorId)) return;
+    await showErrors(
+        context,
+        ref.read(stockRepositoryProvider).setFlavorSoldOut(
+            actor: actor, flavorId: flavorId, soldOut: soldOut));
+    _marking.remove(flavorId);
+  }
+
   Future<void> _confirmLeave() async {
     final leave = await askConfirm(
       context,
@@ -95,9 +109,11 @@ class _StockScreenState extends ConsumerState<StockScreen> {
   Widget build(BuildContext context) {
     final menuState = ref.watch(menuProvider);
     final stockState = ref.watch(todayStockProvider);
+    final soldOutState = ref.watch(soldOutFlavorsProvider);
     final menu = menuState.valueOrNull;
     final levels = stockState.valueOrNull;
-    final error = menuState.error ?? stockState.error;
+    final soldOut = soldOutState.valueOrNull;
+    final error = menuState.error ?? stockState.error ?? soldOutState.error;
     final unsaved = _Mode.values.any((m) => _filled(m).isNotEmpty);
 
     return PopScope(
@@ -107,12 +123,12 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Stok hari ini')),
-        body: menu == null || levels == null
+        body: menu == null || levels == null || soldOut == null
             ? Center(
                 child: error == null
                     ? const CircularProgressIndicator()
                     : Text(messageOf(error)))
-            : _body(menu, levels),
+            : _body(menu, levels, soldOut),
         bottomNavigationBar: BottomAction(
           label: _mode == _Mode.correction
               ? 'Simpan koreksi'
@@ -123,7 +139,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     );
   }
 
-  Widget _body(MenuData menu, Map<String, StockLevel> levels) {
+  Widget _body(
+      MenuData menu, Map<String, StockLevel> levels, Set<String> soldOut) {
     final text = Theme.of(context).textTheme;
     final correction = _mode == _Mode.correction;
     return Center(
@@ -135,8 +152,8 @@ class _StockScreenState extends ConsumerState<StockScreen> {
             if (widget.firstProduction) ...[
               const InfoCard(
                 'Shift sudah dibuka, tetapi produksi hari ini belum diisi. '
-                'Rasa dengan stok 0 tidak bisa dijual. Kalau belum ada, isi '
-                'nanti lewat menu Stok hari ini.',
+                'Donat atau Bomboloni dengan stok 0 tidak bisa dijual. Kalau '
+                'belum ada, isi nanti lewat menu Stok hari ini.',
               ),
               const SizedBox(height: 16),
             ],
@@ -166,19 +183,30 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                   ? TextStyle(color: Theme.of(context).colorScheme.error)
                   : null,
             ),
+            const SizedBox(height: 8),
+            for (final level in levels.values)
+              _StockRow(
+                key: ValueKey((_mode, level.stockItemId)),
+                level: level,
+                input: _inputOf(level.stockItemId),
+                sign: correction ? '-' : '+',
+                enabled: !_busy,
+                onChanged: () => setState(() {}),
+              ),
+            const Divider(height: 32),
+            Text('Rasa hari ini', style: text.titleLarge),
+            const Text('Tandai Habis kalau satu rasa tidak bisa dijual lagi '
+                'walau stoknya masih ada. Langsung tersimpan, dan besok '
+                'tersedia lagi.'),
             for (final single in menu.singles) ...[
-              const SizedBox(height: 24),
-              Text(single.product.name, style: text.titleLarge),
+              const SizedBox(height: 16),
+              Text(single.product.name, style: text.titleMedium),
               for (final flavor in single.flavors)
-                _StockRow(
-                  key: ValueKey((_mode, flavor.id)),
-                  flavor: flavor,
-                  level: levels[flavor.id] ??
-                      const StockLevel(produced: 0, sold: 0),
-                  input: _inputOf(flavor.id),
-                  sign: correction ? '-' : '+',
-                  enabled: !_busy,
-                  onChanged: () => setState(() {}),
+                _FlavorRow(
+                  key: ValueKey(flavor.id),
+                  name: flavor.name,
+                  soldOut: soldOut.contains(flavor.id),
+                  onChanged: (value) => _mark(flavor.id, value),
                 ),
             ],
           ],
@@ -191,7 +219,6 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 class _StockRow extends StatelessWidget {
   const _StockRow({
     super.key,
-    required this.flavor,
     required this.level,
     required this.input,
     required this.sign,
@@ -199,7 +226,6 @@ class _StockRow extends StatelessWidget {
     required this.onChanged,
   });
 
-  final Flavor flavor;
   final StockLevel level;
   final TextEditingController input;
   final String sign;
@@ -216,9 +242,9 @@ class _StockRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(flavor.name,
+                Text(level.name,
                     style: Theme.of(context).textTheme.titleMedium),
-                Text('Dibuat ${level.produced} · Terjual ${level.sold} · '
+                Text('Produksi ${level.produced} · Terjual ${level.sold} · '
                     'Sisa ${level.available}'),
               ],
             ),
@@ -241,6 +267,57 @@ class _StockRow extends StatelessWidget {
                 border: const OutlineInputBorder(),
               ),
               onChanged: (_) => onChanged(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Satu rasa dengan pilihan Tersedia atau Habis; yang berlaku bercentang.
+class _FlavorRow extends StatelessWidget {
+  const _FlavorRow({
+    super.key,
+    required this.name,
+    required this.soldOut,
+    required this.onChanged,
+  });
+
+  final String name;
+  final bool soldOut;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      // Tombolnya turun ke bawah nama bila tidak muat.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          Text(name, style: Theme.of(context).textTheme.bodyLarge),
+          Semantics(
+            container: true,
+            label: name,
+            child: SegmentedButton<bool>(
+              style:
+                  SegmentedButton.styleFrom(minimumSize: const Size(0, 48)),
+              segments: const [
+                ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.circle_outlined),
+                    label: Text('Tersedia')),
+                ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.circle_outlined),
+                    label: Text('Habis')),
+              ],
+              selectedIcon: const Icon(Icons.check_circle),
+              selected: {soldOut},
+              onSelectionChanged: (selected) => onChanged(selected.first),
             ),
           ),
         ],

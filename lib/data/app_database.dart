@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'migrations.dart';
 import 'seed.dart';
 import 'tables.dart';
 
@@ -12,6 +13,7 @@ part 'app_database.g.dart';
 
 @DriftDatabase(tables: [
   Users,
+  StockItems,
   Products,
   Flavors,
   BundleItems,
@@ -21,6 +23,7 @@ part 'app_database.g.dart';
   SaleItemFlavors,
   Payments,
   StockDays,
+  FlavorMarks,
   AuditLog,
   SyncOutbox,
   AppSettings,
@@ -29,13 +32,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
           await seedInitialData(this);
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) await migrateToV2(this);
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

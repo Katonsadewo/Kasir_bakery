@@ -31,11 +31,11 @@ void main() {
 
   test('terbaru lebih dulu; kasir hanya shift miliknya, owner semua', () async {
     final first = await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 10});
+    await shop.produce({'Donat': 10});
     final a = await shop.sell([shop.single('Topping Oreo', 1)]);
     // Jam yang sama: urutan sisip yang menentukan.
     final b = await shop.sell([shop.single('Topping Oreo', 2)]);
-    await close(first, {'Topping Oreo': 7});
+    await close(first, {'Donat': 7});
     await shop.shifts.openShift(user: budi, openingCash: 0);
     final c = await shop.sell([shop.single('Topping Oreo', 3)], cashier: budi);
 
@@ -59,7 +59,7 @@ void main() {
 
   test('shift lewat tengah malam tetap terlihat sampai ditutup', () async {
     final shift = await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 10});
+    await shop.produce({'Donat': 10});
     final id = await shop.sell([shop.single('Topping Oreo', 1)]);
     Future<int> countOn(String date) async => (await shop.sales
             .watchSales(viewer: shop.sari, businessDate: date)
@@ -69,14 +69,14 @@ void main() {
     expect(await countOn('2026-12-20'), 1);
     await shop.voidSale(id);
     expect(await countOn('2026-12-20'), 1);
-    await close(shift, {'Topping Oreo': 10});
+    await close(shift, {'Donat': 10});
     expect(await countOn('2026-12-20'), 0);
     expect(await countOn('2026-12-19'), 1);
   });
 
   test('provider mengikuti pengguna yang masuk dan void', () async {
     await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 10});
+    await shop.produce({'Donat': 10});
     final id = await shop.sell([shop.single('Topping Oreo', 1)]);
     final container = ProviderContainer(overrides: [
       databaseProvider.overrideWithValue(shop.db),

@@ -16,7 +16,7 @@ import 'widget_helpers.dart';
 void main() {
   testWidgets('tunai: dari ketuk sampai struk, lalu transaksi baru',
       (tester) async {
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 5});
+    final app = await AppTester.start(tester, stock: {'Donat': 5});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tap(tile('Klasik Original'));
@@ -59,7 +59,7 @@ void main() {
     expect(find.text('19 Des 2026, 12.00 WIB'), findsOneWidget);
     expect(find.text('2x Klasik Original'), findsOneWidget);
     expect(find.text(formatRupiah(38000)), findsOneWidget);
-    expect((await app.db(() => app.shop.level('Klasik Original'))).available, 3);
+    expect((await app.db(() => app.shop.level('Donat'))).available, 3);
 
     // Tombol kembali perangkat menuju kasir, bukan ke pembayaran.
     await tester.binding.handlePopRoute();
@@ -67,7 +67,7 @@ void main() {
     expect(find.byType(CashierScreen), findsOneWidget);
     expect(find.byType(PaymentScreen), findsNothing);
     expect(isEnabled(tester, pay(0)), isFalse);
-    expect(inTile('Klasik Original', 'Sisa 3'), findsOneWidget);
+    expect(find.text('Sisa Donat 3'), findsOneWidget);
     await app.close();
   });
 
@@ -81,7 +81,7 @@ void main() {
       shared.add((call.arguments as Map)['text'] as String);
       return 'ok';
     });
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 5});
+    final app = await AppTester.start(tester, stock: {'Donat': 5});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText('Lihat pesanan');
@@ -105,7 +105,7 @@ void main() {
 
   testWidgets('pecahan dan tombol Selesai terjangkau saat keyboard terbuka',
       (tester) async {
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 5});
+    final app = await AppTester.start(tester, stock: {'Donat': 5});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(6000));
@@ -120,15 +120,15 @@ void main() {
 
   testWidgets('gagal menyimpan: pesan tampil dan keranjang utuh',
       (tester) async {
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 1});
+    final app = await AppTester.start(tester, stock: {'Donat': 1});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(6000));
-    await app.db(() => app.shop.produce({'Klasik Original': -1}));
+    await app.db(() => app.shop.produce({'Donat': -1}));
     await app.settle();
     await app.tapText('Uang pas');
     await app.tapText('Selesai');
-    expect(find.text('Stok Klasik Original tinggal 0.'), findsOneWidget);
+    expect(find.text('Stok Donat tinggal 0, pesanan ini butuh 1.'), findsOneWidget);
     expect(find.byType(PaymentScreen), findsOneWidget);
     expect(isEnabled(tester, 'Selesai'), isTrue);
     expect(app.cart.pieces, 1);
@@ -137,7 +137,7 @@ void main() {
 
   testWidgets('terkunci saat menyimpan: layar login utuh, transaksi di riwayat',
       (tester) async {
-    final app = await AppTester.start(tester, stock: {'Klasik Original': 5});
+    final app = await AppTester.start(tester, stock: {'Donat': 5});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(6000));
@@ -156,7 +156,7 @@ void main() {
 
   testWidgets('teks struk lengkap', (tester) async {
     final app = await AppTester.start(tester,
-        stock: {'Klasik Original': 5, 'Klasik Gula halus': 5});
+        stock: {'Donat': 10});
     final text = await app.db(() async {
       final shop = app.shop;
       final id = await shop.sales.checkout(

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show TableInfo, Value;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
 import 'package:kasir_donat/data/repositories/device_repository.dart';
@@ -19,7 +20,7 @@ void main() {
     shop = await TestShop.open();
     db = shop.db;
     shift = await shop.shifts.openShift(user: shop.sari, openingCash: 100000);
-    await shop.produce({'Topping Oreo': 10, 'Topping Keju': 10});
+    await shop.produce({'Donat': 20, 'Bomboloni': 10});
     saleId = await shop.sell([
       shop.single('Topping Oreo', 2),
       shop.bundle('Paket 3 Topping', {'Topping Oreo': 1, 'Topping Keju': 2}),
@@ -81,22 +82,26 @@ void main() {
   test('stok kembali dan kas yang diharapkan turun', () async {
     await shop.sell([shop.single('Topping Keju', 1)],
         payment: const PaymentInput.cash(9000));
-    expect((await shop.level('Topping Oreo')).available, 7);
+    await shop.sell([
+      shop.bundle('Paket 3 Bomboloni Classic', {'Bomboloni Classic Vanila': 3}),
+    ]);
+    expect((await shop.level('Donat')).available, 14);
+    expect((await shop.level('Bomboloni')).available, 7);
     expect((await shop.shifts.summaryOf(shift.id)).expectedCash, 152000);
 
     await shop.voidSale(saleId);
-    expect((await shop.level('Topping Oreo')).available, 10);
-    expect((await shop.level('Topping Keju')).available, 9);
+    expect((await shop.level('Donat')).available, 19);
+    expect((await shop.level('Bomboloni')).available, 7);
     final summary = await shop.shifts.summaryOf(shift.id);
     expect(summary.expectedCash, 109000);
-    expect(summary.saleCount, 1);
+    expect(summary.saleCount, 2);
   });
 
   test('stok kembali ke tanggal transaksinya, bukan tanggal void', () async {
     shop.now = wib(20, 0, 10);
     await shop.voidSale(saleId);
-    expect((await shop.level('Topping Oreo')).available, 10);
-    final id = shop.flavors['Topping Oreo']!.id;
+    expect((await shop.level('Donat')).available, 20);
+    final id = menuId('stock', 'Donat');
     expect((await shop.stock.levels('2026-12-20'))[id]!.available, 0);
   });
 
@@ -193,7 +198,7 @@ void main() {
       actor: shop.sari,
       shiftId: shift.id,
       countedCash: 143000,
-      leftovers: shop.counts({'Topping Oreo': 7, 'Topping Keju': 8}),
+      leftovers: shop.counts({'Donat': 15, 'Bomboloni': 10}),
     );
     for (final actor in [shop.sari, shop.owner]) {
       await expectLater(shop.voidSale(saleId, actor: actor),

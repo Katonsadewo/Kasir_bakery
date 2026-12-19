@@ -9,6 +9,7 @@ import 'bundle_tab.dart';
 import 'cart_panel.dart';
 import 'flavor_grid.dart';
 import 'menu_groups.dart';
+import 'stock_bar.dart';
 
 class CashierScreen extends ConsumerWidget {
   const CashierScreen({super.key});
@@ -19,6 +20,7 @@ class CashierScreen extends ConsumerWidget {
     final states = [
       menuState,
       ref.watch(todayStockProvider),
+      ref.watch(soldOutFlavorsProvider),
       ref.watch(cartProvider),
     ];
     final menu = menuState.valueOrNull;
@@ -75,15 +77,22 @@ class CashierScreen extends ConsumerWidget {
               ],
             ),
           ),
-          body: twoPane
-              ? Row(
-                  children: [
-                    Expanded(child: menuPane),
-                    const VerticalDivider(width: 1),
-                    const SizedBox(width: 360, child: CartPanel()),
-                  ],
-                )
-              : menuPane,
+          body: Column(
+            children: [
+              const StockBar(),
+              Expanded(
+                child: twoPane
+                    ? Row(
+                        children: [
+                          Expanded(child: menuPane),
+                          const VerticalDivider(width: 1),
+                          const SizedBox(width: 360, child: CartPanel()),
+                        ],
+                      )
+                    : menuPane,
+              ),
+            ],
+          ),
           bottomNavigationBar: twoPane ? null : const _CartBar(),
         );
       }),
@@ -110,7 +119,7 @@ class _CartBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final pieces = ref.watch(cartProvider).valueOrNull?.pieces ?? 0;
-    final overStock = ref.watch(overStockProvider).isNotEmpty;
+    final hasProblem = ref.watch(cartProblemsProvider).isNotEmpty;
     return Material(
       color: theme.colorScheme.surfaceContainer,
       child: SafeArea(
@@ -124,12 +133,17 @@ class _CartBar extends ConsumerWidget {
               Expanded(
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  title: Text('$pieces pcs'),
-                  subtitle: Text(
-                    overStock ? 'Melebihi stok' : 'Lihat pesanan',
-                    style: overStock
-                        ? TextStyle(color: theme.colorScheme.error)
-                        : null,
+                  title: Text('$pieces pcs',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      hasProblem ? 'Cek pesanan dulu' : 'Lihat pesanan',
+                      style: hasProblem
+                          ? TextStyle(color: theme.colorScheme.error)
+                          : null,
+                    ),
                   ),
                   trailing: const Icon(Icons.keyboard_arrow_up),
                   onTap: () => _openCart(context),

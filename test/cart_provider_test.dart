@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
@@ -28,7 +29,7 @@ void main() {
   setUp(() async {
     shop = await TestShop.open();
     await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-    await shop.produce({'Topping Oreo': 5, 'Topping Keju': 5});
+    await shop.produce({'Donat': 5, 'Bomboloni': 5});
     container = openApp(shop);
   });
   tearDown(() => shop.db.close());
@@ -44,7 +45,7 @@ void main() {
             actor: actor,
             shiftId: (await shop.shifts.watchOpenShift().first)!.shift.id,
             countedCash: 0,
-            leftovers: shop.counts({'Topping Oreo': 5, 'Topping Keju': 5}),
+            leftovers: shop.counts({'Donat': 5, 'Bomboloni': 5}),
           );
 
   BundleSelection oreos(int qty) => BundleSelection(
@@ -57,9 +58,16 @@ void main() {
     ]);
     expect(results.where((ok) => ok), hasLength(5));
     expect((await cart()).lines.single.qty, 5);
-    await expectLater(add('Topping Oreo'), throwsApp('sudah 5 di pesanan'));
+    // Batasnya stok induk, jadi rasa lain dari Donat juga ditolak.
+    for (final name in ['Topping Oreo', 'Topping Meses mint']) {
+      await expectLater(add(name),
+          throwsApp('Stok Donat tinggal 5, sudah 5 di pesanan'));
+    }
+    await shop.produce({'Bomboloni': -5});
     await expectLater(
-        add('Topping Meses mint'), throwsApp('Stok Topping Meses mint habis'));
+        notifier().addSingle(shop.products['Bomboloni Classic']!,
+            flavor('Bomboloni Classic Vanila')),
+        throwsApp('Stok Bomboloni habis'));
   });
 
   test('menyetel jumlah: ditolak bila lewat stok, 0 menghapus', () async {
@@ -82,7 +90,7 @@ void main() {
     final paket = shop.products['Paket 3 Topping']!;
     await add('Topping Oreo', 3);
     await expectLater(
-        notifier().saveBundle(paket, oreos(3)), throwsApp('Topping Oreo'));
+        notifier().saveBundle(paket, oreos(3)), throwsApp('Stok Donat'));
     await expectLater(
         notifier().saveBundle(paket, oreos(2)), throwsApp('belum sesuai'));
     expect((await cart()).lines, hasLength(1));
@@ -107,28 +115,92 @@ void main() {
     expect((await cart()).lines, hasLength(1));
   });
 
-  test('sisa stok dan rasa berlebih untuk tampilan', () async {
-    final oreo = flavor('Topping Oreo').id;
-    container.listen(remainingStockProvider(null), (_, __) {});
-    container.listen(overStockProvider, (_, __) {});
+  /// Menjaga provider tampilan tetap hidup sampai datanya termuat.
+  Future<void> watchAvailability() async {
+    container.listen(availabilityProvider(null), (_, __) {});
+    container.listen(cartProblemsProvider, (_, __) {});
     await container.read(todayStockProvider.future);
-    await notifier().saveBundle(shop.products['Paket 3 Topping']!, oreos(3));
-    await add('Topping Oreo');
-    final bundleId = (await cart()).lines.first.id;
-    expect(container.read(remainingStockProvider(null))[oreo], 1);
-    expect(container.read(remainingStockProvider(bundleId))[oreo], 4);
-    expect(container.read(overStockProvider), isEmpty);
+    await container.read(soldOutFlavorsProvider.future);
+    await container.read(menuProvider.future);
+    await cart();
+  }
 
-    // Stok dikoreksi perangkat lain: boleh dikurangi walau masih berlebih.
-    await shop.produce({'Topping Oreo': -4});
+  Availability available([String? exceptLineId]) =>
+      container.read(availabilityProvider(exceptLineId))!;
+  List<String> problems() => container.read(cartProblemsProvider);
+
+  test('paket yang diedit tidak menghitung dirinya dua kali', () async {
+    final paket = shop.products['Paket 3 Topping']!;
+    await watchAvailability();
+    await notifier().saveBundle(paket, oreos(3));
+    await notifier().addSingle(
+        shop.products['Donat Klasik']!, flavor('Klasik Original'),
+        qty: 2);
+    final donat = menuId('stock', 'Donat');
+    final lineId = (await cart()).lines.first.id;
+    expect(available().left(donat), 0);
+    expect(available(lineId).left(donat), 3);
+    expect(available(lineId).left(menuId('stock', 'Bomboloni')), 5);
+
+    // Ganti semua rasa walau stok Donat sudah terpakai penuh.
+    await notifier().saveBundle(
+        paket,
+        BundleSelection(
+            needs: {topping().id: 3}, flavors: [shop.pick('Topping Keju', 3)]),
+        lineId: lineId);
+    expect((await cart()).pieces, 5);
+    await expectLater(
+        notifier().saveBundle(paket, oreos(3)), throwsApp('Stok Donat'));
+  });
+
+  test('stok induk berkurang: pesanan bermasalah, tetap bisa dikurangi',
+      () async {
+    await watchAvailability();
+    await notifier().saveBundle(shop.products['Paket 3 Topping']!, oreos(3));
+    await add('Topping Keju', 2);
+    expect(problems(), isEmpty);
+
+    await shop.produce({'Donat': -4});
     await pumpEventQueue();
-    expect(container.read(remainingStockProvider(null))[oreo], 0);
-    expect(container.read(overStockProvider).single,
-        (flavorId: oreo, name: 'Topping Oreo', inCart: 4, available: 1));
+    expect(available().left(menuId('stock', 'Donat')), 0);
+    expect(problems(), ['Stok Donat tinggal 1, pesanan ini butuh 5.']);
     await expectLater(
         notifier().checkout(const PaymentInput.qris()), throwsApp('tinggal 1'));
+    // Masih melebihi stok, tapi berkurang.
+    await notifier().changeLineQty((await cart()).lines.last.id, -1);
+    expect((await cart()).pieces, 4);
+    await expectLater(
+        notifier().changeLineQty((await cart()).lines.last.id, 1), throwsApp());
+    await notifier().removeLine((await cart()).lines.first.id);
+    expect(problems(), isEmpty);
+    await notifier().checkout(const PaymentInput.qris());
+  });
+
+  test('rasa ditandai habis: tidak bisa ditambah, bisa dikurangi dan dihapus',
+      () async {
+    await watchAvailability();
+    final paket = shop.products['Paket 3 Topping']!;
+    await add('Topping Oreo', 2);
+    await shop.markSoldOut('Topping Oreo');
+    await pumpEventQueue();
+    expect(available().isSoldOut(flavor('Topping Oreo').id), isTrue);
+    expect(problems(), [contains('Topping Oreo ditandai habis')]);
+    await expectLater(add('Topping Oreo'), throwsApp('ditandai habis'));
+    await expectLater(
+        notifier().saveBundle(paket, oreos(3)), throwsApp('ditandai habis'));
+    await expectLater(notifier().checkout(const PaymentInput.qris()),
+        throwsApp('ditandai habis'));
+
+    final lineId = (await cart()).lines.single.id;
+    await notifier().changeLineQty(lineId, -1);
+    await add('Topping Keju');
+    expect((await cart()).pieces, 2);
     await notifier().setSingleQty(topping(), flavor('Topping Oreo'), 0);
-    expect((await cart()).pieces, 3);
+    expect((await cart()).lines.single.title, 'Topping Keju');
+    expect(problems(), isEmpty);
+
+    await shop.markSoldOut('Topping Oreo', soldOut: false);
+    await add('Topping Oreo');
   });
 
   group('Draf', () {
@@ -299,5 +371,44 @@ void main() {
     expect(dates, ['2026-12-19', '2026-12-20']);
     // Timer harus ikut mati; kalau tidak, testWidgets menggagalkan tes ini.
     clock.dispose();
+  });
+
+  testWidgets('stok dan tanda habis berganti sendiri lewat tengah malam WIB',
+      (tester) async {
+    await tester.runAsync(() async {
+      shop.now = wib(19, 23, 59);
+      await shop.markSoldOut('Topping Oreo');
+    });
+    // Detik terakhir tanggal 19.
+    shop.now += 59000;
+    final app = ProviderContainer(overrides: [
+      databaseProvider.overrideWithValue(shop.db),
+      clockProvider.overrideWithValue(() => shop.now),
+    ]);
+    app.listen(availabilityProvider(null), (_, __) {});
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump();
+      }
+    }
+
+    await settle();
+    String? block() => app.read(availabilityProvider(null))!.flavorBlock(
+        productId: topping().id, flavorId: flavor('Topping Oreo').id);
+    expect(block(), 'Habis hari ini');
+
+    shop.now += 1000;
+    await tester.pump(const Duration(seconds: 1));
+    await settle();
+    // Hari baru: tandanya hilang, tapi stok mulai dari 0.
+    expect(app.read(soldOutFlavorsProvider).value, isEmpty);
+    expect(block(), 'Stok Donat habis');
+    await tester.runAsync(() => shop.produce({'Donat': 5}));
+    await settle();
+    expect(block(), isNull);
+    app.dispose();
+    await tester.pump(const Duration(milliseconds: 1));
   });
 }

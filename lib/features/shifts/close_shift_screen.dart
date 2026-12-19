@@ -18,7 +18,7 @@ import '../cashier/cart_actions.dart';
 import 'leftover_form.dart';
 import 'shift_widgets.dart';
 
-/// Kasir menghitung uang dan sisa donat dulu; kas yang diharapkan baru tampil
+/// Kasir menghitung uang dan sisa stok dulu; kas yang diharapkan baru tampil
 /// di konfirmasi dan sisa menurut aplikasi tidak ditampilkan, supaya
 /// hitungannya jujur dan tidak sekadar menyalin angka aplikasi.
 class CloseShiftScreen extends ConsumerStatefulWidget {
@@ -34,13 +34,13 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
   final _cash = TextEditingController();
   int? _countedCash;
 
-  /// Isian sisa per id rasa. Disimpan di sini supaya tidak hilang saat daftar
-  /// rasanya dimuat ulang.
+  /// Isian sisa per id stok induk. Disimpan di sini supaya tidak hilang saat
+  /// daftarnya dimuat ulang.
   final _leftovers = <String, TextEditingController>{};
   bool _busy = false;
 
-  late final _flavorsProvider =
-      flavorsToCountProvider(widget.openShift.shift.id);
+  late final _itemsProvider =
+      stockItemsToCountProvider(widget.openShift.shift.id);
 
   @override
   void dispose() {
@@ -51,18 +51,19 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
     super.dispose();
   }
 
-  TextEditingController _inputOf(String flavorId) =>
-      _leftovers.putIfAbsent(flavorId, TextEditingController.new);
+  TextEditingController _inputOf(String stockItemId) =>
+      _leftovers.putIfAbsent(stockItemId, TextEditingController.new);
 
   /// Null bila belum diisi; 0 berarti habis.
-  int? _leftoverOf(String flavorId) =>
-      int.tryParse(_leftovers[flavorId]?.text ?? '');
+  int? _leftoverOf(String stockItemId) =>
+      int.tryParse(_leftovers[stockItemId]?.text ?? '');
 
   bool get _hasInput =>
       _countedCash != null ||
       _leftovers.values.any((input) => input.text.isNotEmpty);
 
-  Future<void> _close(int counted, Map<String, int> leftovers) async {
+  Future<void> _close(int counted, List<StockItemName> items,
+      Map<String, int> leftovers) async {
     final user = ref.read(sessionProvider);
     if (user == null) return;
     final repository = ref.read(shiftRepositoryProvider);
@@ -76,7 +77,12 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (_) => _ConfirmCloseDialog(
-            summary: summary, countedCash: counted, leftovers: leftovers),
+          summary: summary,
+          countedCash: counted,
+          leftovers: {
+            for (final item in items) item.name: leftovers[item.stockItemId]!,
+          },
+        ),
       );
       if (confirmed == true && mounted) {
         await repository.closeShift(
@@ -89,8 +95,8 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
       }
     } catch (e) {
       if (mounted) {
-        // Mungkin ditolak karena daftar rasanya sudah berubah.
-        ref.invalidate(_flavorsProvider);
+        // Mungkin ditolak karena daftar stoknya sudah berubah.
+        ref.invalidate(_itemsProvider);
         showMessage(context, messageOf(e));
       }
     }
@@ -152,18 +158,18 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
   }
 
   Widget _leftoverSection() {
-    final state = ref.watch(_flavorsProvider);
-    final flavors = state.valueOrNull;
+    final state = ref.watch(_itemsProvider);
+    final items = state.valueOrNull;
     if (state.hasError && !state.isLoading) {
       return LoadError(
-          error: state.error!, onRetry: () => ref.invalidate(_flavorsProvider));
+          error: state.error!, onRetry: () => ref.invalidate(_itemsProvider));
     }
-    if (flavors == null) {
+    if (items == null) {
       return const Center(child: CircularProgressIndicator());
     }
     return LeftoverForm(
       businessDate: businessDateOf(widget.openShift.shift.openedAt),
-      flavors: flavors,
+      items: items,
       inputOf: _inputOf,
       enabled: !_busy,
       onChanged: () => setState(() {}),
@@ -171,24 +177,25 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
   }
 
   Widget _nextButton() {
-    final state = ref.watch(_flavorsProvider);
-    final flavors = state.isLoading || state.hasError ? null : state.value;
+    final state = ref.watch(_itemsProvider);
+    final items = state.isLoading || state.hasError ? null : state.value;
     final counted = _countedCash;
     final leftovers = {
-      for (final f in flavors ?? const <FlavorName>[])
-        if (_leftoverOf(f.flavorId) case final qty?) f.flavorId: qty,
+      for (final item in items ?? const <StockItemName>[])
+        if (_leftoverOf(item.stockItemId) case final qty?)
+          item.stockItemId: qty,
     };
-    final missing = flavors == null ? 0 : flavors.length - leftovers.length;
+    final missing = items == null ? 0 : items.length - leftovers.length;
     final ready =
-        !_busy && flavors != null && counted != null && missing == 0;
+        !_busy && items != null && counted != null && missing == 0;
     return BottomAction(
       label: 'Lanjut',
       note: missing > 0
-          ? 'Sisa donat: $missing dari ${flavors!.length} rasa belum diisi.'
+          ? 'Sisa akhir hari: $missing dari ${items!.length} belum diisi.'
           : counted == null
               ? 'Uang di laci belum diisi.'
               : null,
-      onPressed: ready ? () => _close(counted, leftovers) : null,
+      onPressed: ready ? () => _close(counted, items, leftovers) : null,
     );
   }
 }
@@ -233,6 +240,8 @@ class _ConfirmCloseDialog extends StatelessWidget {
 
   final ShiftSummary summary;
   final int countedCash;
+
+  /// Nama stok induk -> sisa yang dihitung.
   final Map<String, int> leftovers;
 
   @override
@@ -257,9 +266,8 @@ class _ConfirmCloseDialog extends StatelessWidget {
               bold: true,
               color: difference == 0 ? null : Theme.of(context).colorScheme.error,
             ),
-            if (leftovers.isNotEmpty)
-              AmountRow('Sisa donat',
-                  '${leftovers.values.fold(0, (sum, qty) => sum + qty)} pcs'),
+            for (final MapEntry(key: name, value: qty) in leftovers.entries)
+              AmountRow('Sisa $name', '$qty pcs'),
             const SizedBox(height: 12),
             const Text('Shift yang sudah ditutup tidak bisa dibuka lagi.'),
           ],

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/ids.dart';
 import '../../core/time.dart';
+import '../../domain/availability.dart';
 import '../../domain/report_period.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
@@ -73,29 +74,50 @@ class DayReport {
   final int total;
 }
 
-/// Stok satu rasa pada satu tanggal bisnis.
+/// Satu stok induk pada satu tanggal bisnis.
 class StockReport {
   const StockReport({
     required this.businessDate,
-    required this.flavorId,
-    required this.name,
     required this.level,
     required this.counted,
   });
 
   final String businessDate;
-  final String flavorId;
-  final String name;
 
-  /// Produksi, terjual, dan sisa menurut aplikasi.
+  /// Nama, produksi, terjual, dan sisa menurut aplikasi.
   final StockLevel level;
 
   /// Sisa yang dihitung kasir (entri terbaru); null bila belum dihitung.
   final int? counted;
 
-  /// Sisa dihitung - sisa menurut aplikasi.
+  String get stockItemId => level.stockItemId;
+  String get name => level.name;
+
+  /// Sisa dihitung - sisa menurut aplikasi; null bila belum dihitung.
   int? get difference =>
       counted == null ? null : counted! - level.available;
+}
+
+/// Jumlah satu stok induk dalam satu periode.
+class StockTotal {
+  const StockTotal({
+    required this.level,
+    required this.days,
+    required this.countedDays,
+    required this.counted,
+    required this.difference,
+  });
+
+  /// Jumlah produksi, terjual, dan sisa semua tanggal.
+  final StockLevel level;
+
+  /// Banyaknya tanggal yang ada catatan stoknya, dan yang sisanya dihitung.
+  final int days;
+  final int countedDays;
+
+  /// Hanya dari tanggal yang sisanya dihitung; null bila tidak ada.
+  final int? counted;
+  final int? difference;
 }
 
 /// Laporan harian adalah laporan periode satu hari.
@@ -117,6 +139,7 @@ class PeriodReport {
     required this.cashiers,
     required this.voided,
     required this.stock,
+    required this.stockTotals,
     required this.sales,
     required this.shifts,
   });
@@ -140,8 +163,11 @@ class PeriodReport {
   /// Terbaru lebih dulu.
   final List<SaleSummary> voided;
 
-  /// Rasa yang diproduksi, terjual, atau dihitung per tanggal, urutan menu.
+  /// Stok induk yang diproduksi, terjual, atau dihitung, per tanggal.
   final List<StockReport> stock;
+
+  /// [stock] dijumlahkan per stok induk untuk seluruh periode.
+  final List<StockTotal> stockTotals;
 
   /// Semua transaksi beserta isinya, termasuk yang divoid; terlama lebih dulu.
   final List<Receipt> sales;
@@ -204,6 +230,7 @@ class ReportRepository {
             _db.saleItems,
             _db.saleItemFlavors,
             _db.payments,
+            _db.stockItems,
             _db.stockDays,
             _db.shifts,
             _db.users,
@@ -245,6 +272,7 @@ class ReportRepository {
           if (!s.summary.isVoided) s,
       ];
       final summaries = [for (final s in completed) s.summary];
+      final stock = await _stockOf(period);
 
       return PeriodReport(
         period: period,
@@ -260,7 +288,8 @@ class ReportRepository {
           for (final s in newestFirst)
             if (s.isVoided) s,
         ],
-        stock: await _stockOf(period),
+        stock: stock,
+        stockTotals: await _stockTotals(period, stock),
         sales: sales,
         shifts: await _shifts(period, inPeriod),
       );
@@ -389,24 +418,46 @@ class ReportRepository {
         .get();
     // Entri yang lebih baru menimpa yang lama.
     final counted = {
-      for (final c in counts) (c.businessDate, c.flavorId): c.leftoverQty!,
+      for (final c in counts) (c.businessDate, c.stockItemId): c.leftoverQty!,
     };
-    final flavors = await _stock.flavorNames();
     return [
-      for (final date in levels.keys.toList()..sort())
-        for (final (:flavorId, :name) in flavors)
-          if (levels[date]![flavorId] case final level?)
-            if (level.produced != 0 ||
-                level.sold != 0 ||
-                counted.containsKey((date, flavorId)))
-              StockReport(
-                businessDate: date,
-                flavorId: flavorId,
-                name: name,
-                level: level,
-                counted: counted[(date, flavorId)],
-              ),
+      for (final date in levels.keys)
+        for (final level in levels[date]!.values)
+          if (level.produced != 0 ||
+              level.sold != 0 ||
+              counted.containsKey((date, level.stockItemId)))
+            StockReport(
+              businessDate: date,
+              level: level,
+              counted: counted[(date, level.stockItemId)],
+            ),
     ];
+  }
+
+  Future<List<StockTotal>> _stockTotals(
+      ReportPeriod period, List<StockReport> stock) async {
+    int sum(Iterable<int> values) => values.fold(0, (a, b) => a + b);
+    final result = <StockTotal>[];
+    // Semua stok induk, dalam urutan tampil.
+    for (final item in (await _stock.levels(period.from)).values) {
+      final rows = stock.where((r) => r.stockItemId == item.stockItemId);
+      if (rows.isEmpty) continue;
+      final counted = rows.where((r) => r.counted != null);
+      result.add(StockTotal(
+        level: StockLevel(
+          stockItemId: item.stockItemId,
+          name: item.name,
+          produced: sum(rows.map((r) => r.level.produced)),
+          sold: sum(rows.map((r) => r.level.sold)),
+        ),
+        days: rows.length,
+        countedDays: counted.length,
+        counted: counted.isEmpty ? null : sum(counted.map((r) => r.counted!)),
+        difference:
+            counted.isEmpty ? null : sum(counted.map((r) => r.difference!)),
+      ));
+    }
+    return result;
   }
 
   Future<List<ShiftWithUser>> _shifts(

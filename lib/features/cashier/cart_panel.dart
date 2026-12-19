@@ -64,7 +64,7 @@ class CartPanel extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const _OverStockWarning(),
+                    const _ProblemCard(),
                     for (final line in cart.lines)
                       _CartLineRow(key: ValueKey(line.id), line: line),
                     const SizedBox(height: 8),
@@ -103,7 +103,7 @@ class CartPanel extends ConsumerWidget {
   }
 }
 
-/// Selalu menampilkan total. Mati bila pesanan kosong atau melebihi stok.
+/// Selalu menampilkan total. Mati bila pesanan kosong atau pasti ditolak.
 class PayButton extends ConsumerWidget {
   const PayButton({super.key, this.closeSheet = false});
 
@@ -128,7 +128,7 @@ class PayButton extends ConsumerWidget {
     final cart = ref.watch(cartProvider).valueOrNull;
     final canPay = cart != null &&
         !cart.isEmpty &&
-        ref.watch(overStockProvider).isEmpty;
+        ref.watch(cartProblemsProvider).isEmpty;
     return FilledButton(
       onPressed: canPay ? () => _pay(context, ref) : null,
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
@@ -141,25 +141,21 @@ class PayButton extends ConsumerWidget {
   }
 }
 
-/// Rasa yang jumlahnya melebihi stok, misal draf dari kemarin.
-class _OverStockWarning extends ConsumerWidget {
-  const _OverStockWarning();
+/// Alasan pesanan belum bisa dibayar: stok induk kurang atau rasa habis.
+class _ProblemCard extends ConsumerWidget {
+  const _ProblemCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final over = ref.watch(overStockProvider);
-    if (over.isEmpty) return const SizedBox.shrink();
+    final problems = ref.watch(cartProblemsProvider);
+    if (problems.isEmpty) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
     return Card(
       color: colors.errorContainer,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Text(
-          [
-            'Melebihi stok, kurangi dulu sebelum bayar:',
-            for (final f in over)
-              '${f.name}: ${f.inCart} di pesanan, stok ${f.available}',
-          ].join('\n'),
+          ['Belum bisa dibayar:', ...problems].join('\n'),
           style: TextStyle(color: colors.onErrorContainer),
         ),
       ),
@@ -211,8 +207,12 @@ class _CartLineRow extends ConsumerWidget {
   }
 
   Widget _singleRow(BuildContext context, WidgetRef ref, CartNotifier notifier) {
-    final remaining = ref.watch(remainingStockProvider(null));
-    final left = remaining[line.flavors.single.flavorId] ?? 0;
+    final stock = ref.watch(availabilityProvider(null));
+    final canAdd = stock != null &&
+        stock.flavorBlock(
+                productId: line.productId,
+                flavorId: line.flavors.single.flavorId) ==
+            null;
     return Row(
       children: [
         Expanded(
@@ -227,7 +227,7 @@ class _CartLineRow extends ConsumerWidget {
           qty: line.qty,
           onRemove: () =>
               showErrors(context, notifier.changeLineQty(line.id, -1)),
-          onAdd: left > 0
+          onAdd: canAdd
               ? () => showErrors(context, notifier.changeLineQty(line.id, 1))
               : null,
         ),

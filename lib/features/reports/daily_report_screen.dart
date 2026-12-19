@@ -97,7 +97,7 @@ class _DailyReportScreenState extends ConsumerState<DailyReportScreen> {
                 ),
               if (report.hasOpenShift)
                 const InfoCard('Masih ada shift terbuka, jadi angka penjualan '
-                    'dan sisa donat belum final.'),
+                    'dan sisa stok belum final.'),
             ],
           ),
         );

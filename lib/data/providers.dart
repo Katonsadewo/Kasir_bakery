@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/time.dart';
+import '../domain/availability.dart';
 import 'app_database.dart';
 import 'cart_provider.dart';
 import 'export/report_export_service.dart';
@@ -16,6 +17,7 @@ import 'repositories/settings_repository.dart';
 import 'repositories/shift_repository.dart';
 import 'repositories/stock_repository.dart';
 
+export '../domain/availability.dart';
 export 'cart_provider.dart';
 
 /// Jam aplikasi (epoch ms UTC); diganti di tes.
@@ -85,10 +87,16 @@ final businessDateProvider = Provider<String>((ref) {
   return businessDateOf(now);
 });
 
-/// Stok hari ini per id rasa.
+/// Stok hari ini per id stok induk, dalam urutan tampil.
 final todayStockProvider = StreamProvider<Map<String, StockLevel>>((ref) => ref
     .watch(stockRepositoryProvider)
     .watchLevels(ref.watch(businessDateProvider)));
+
+/// Id rasa yang ditandai habis hari ini. Mengubahnya lewat
+/// [StockRepository.setFlavorSoldOut].
+final soldOutFlavorsProvider = StreamProvider<Set<String>>((ref) => ref
+    .watch(stockRepositoryProvider)
+    .watchSoldOut(ref.watch(businessDateProvider)));
 
 /// Laporan satu tanggal bisnis, khusus owner. Ikut berubah bila datanya
 /// berubah.
@@ -134,10 +142,10 @@ final activeOwnersProvider = Provider<List<User>>((ref) => [
 final openShiftProvider = StreamProvider<ShiftWithUser?>(
     (ref) => ref.watch(shiftRepositoryProvider).watchOpenShift());
 
-/// Rasa yang sisanya wajib diisi saat menutup shift [shiftId].
-final flavorsToCountProvider = FutureProvider.autoDispose
-    .family<List<FlavorName>, String>((ref, shiftId) =>
-        ref.watch(shiftRepositoryProvider).flavorsToCount(shiftId));
+/// Stok induk yang sisanya wajib diisi saat menutup shift [shiftId].
+final stockItemsToCountProvider = FutureProvider.autoDispose
+    .family<List<StockItemName>, String>((ref, shiftId) =>
+        ref.watch(shiftRepositoryProvider).stockItemsToCount(shiftId));
 
 final shiftHistoryProvider = StreamProvider.autoDispose<List<ShiftWithUser>>((ref) {
   final user = ref.watch(sessionProvider);
@@ -163,20 +171,24 @@ class SingleWithFlavors {
   final List<Flavor> flavors;
 }
 
-/// Satu paket beserta isinya (jenis dan jumlah).
+/// Satu paket beserta isinya (jenis, jumlah, dan rasa aktifnya).
 class BundleWithItems {
   BundleWithItems(this.product, this.items);
   final Product product;
-  final List<({String productId, String name, int qty})> items;
+  final List<BundleItemInfo> items;
 
   /// Isi paket untuk BundleSelection.
   Map<String, int> get needs => {for (final i in items) i.productId: i.qty};
 }
 
 class MenuData {
-  MenuData(this.singles, this.bundles);
+  MenuData(this.singles, this.bundles, {this.stockItemOf = const {}});
   final List<SingleWithFlavors> singles;
   final List<BundleWithItems> bundles;
+
+  /// Id jenis satuan -> id stok induknya, termasuk jenis nonaktif yang masih
+  /// bisa ada di draf pesanan.
+  final Map<String, String> stockItemOf;
 }
 
 final menuProvider = FutureProvider<MenuData>((ref) async {
@@ -202,8 +214,17 @@ final menuProvider = FutureProvider<MenuData>((ref) async {
       if (items.every((i) => i.bundleId != p.id || byId.containsKey(i.productId)))
         BundleWithItems(p, [
           for (final i in items.where((i) => i.bundleId == p.id))
-            (productId: i.productId, name: byId[i.productId]!.name, qty: i.qty),
+            (
+              productId: i.productId,
+              name: byId[i.productId]!.name,
+              qty: i.qty,
+              flavorIds: [
+                for (final f in flavors)
+                  if (f.productId == i.productId) f.id,
+              ],
+            ),
         ]),
   ];
-  return MenuData(singles, bundles);
+  return MenuData(singles, bundles,
+      stockItemOf: await ref.watch(stockRepositoryProvider).stockItemOf());
 });

@@ -15,7 +15,7 @@ void main() {
     shop = await TestShop.open();
     db = shop.db;
     await shop.shifts.openShift(user: shop.sari, openingCash: 100000);
-    await shop.produce({for (final name in shop.flavors.keys) name: 10});
+    await shop.produce({'Donat': 10, 'Bomboloni': 10});
   });
   tearDown(() => db.close());
 
@@ -83,7 +83,6 @@ void main() {
 
   test('setiap paket bisa dijual dengan harga dari owner', () async {
     for (final (name, price, items) in seedBundles) {
-      // Bagi rata ke beberapa rasa supaya cukup dengan stok 10 per rasa.
       final picks = <String, int>{};
       for (final (single, qty) in items) {
         final names = [
@@ -94,7 +93,11 @@ void main() {
           picks[flavor] = (picks[flavor] ?? 0) + 1;
         }
       }
-      await shop.produce(picks);
+      int pcs(String stockItem) => items
+          .where((i) => seedStockItems[stockItem]!.contains(i.$1))
+          .fold(0, (sum, i) => sum + i.$2);
+      await shop.produce(
+          {for (final stock in seedStockItems.keys) stock: pcs(stock)});
       final id = await shop.sell([shop.bundle(name, picks)]);
       expect((await shop.sales.receiptOf(id, viewer: shop.sari)).sale.total, price, reason: name);
     }
@@ -119,15 +122,57 @@ void main() {
     await expectNothingSaved();
   });
 
-  test('stok: paket dan satuan dengan rasa sama dijumlahkan', () async {
-    final paket = shop.bundle('Paket 3 Topping', {'Topping Oreo': 3});
-    await expectLater(shop.sell([paket, shop.single('Topping Oreo', 8)]),
-        throwsApp('Stok Topping Oreo tinggal 10'));
+  test('stok: total seluruh keranjang per induk, beda rasa dan jenis',
+      () async {
+    final lines = [
+      shop.bundle('Paket Mix Donat',
+          {'Klasik Original': 3, 'Topping Oreo': 2, 'Topping Keju': 1}),
+      shop.single('Topping Kacang', 2),
+      shop.bundle('Paket Klasik + Bomboloni Classic',
+          {'Klasik Gula halus': 3, 'Bomboloni Classic Coklat': 3}),
+    ];
+    await expectLater(shop.sell(lines),
+        throwsApp('Stok Donat tinggal 10, pesanan ini butuh 11'));
     await expectNothingSaved();
-    await shop.sell([paket, shop.single('Topping Oreo', 7)]);
-    expect((await shop.level('Topping Oreo')).available, 0);
-    await expectLater(
-        shop.sell([shop.single('Topping Oreo', 1)]), throwsApp('tinggal 0'));
+
+    await shop.produce({'Donat': 1});
+    await shop.sell(lines);
+    expect((await shop.level('Donat')).available, 0);
+    expect((await shop.level('Bomboloni')).available, 7);
+    await expectLater(shop.sell([shop.single('Klasik Original', 1)]),
+        throwsApp('Stok Donat tinggal 0'));
+    // Bomboloni tidak ikut habis.
+    await shop.sell([shop.single('Bomboloni Premium Lotus', 7)]);
+    await expectLater(shop.sell([shop.single('Bomboloni Classic Vanila', 1)]),
+        throwsApp('Stok Bomboloni tinggal 0'));
+  });
+
+  test('rasa yang ditandai habis ditolak, satuan dan di dalam paket', () async {
+    await shop.markSoldOut('Topping Oreo');
+    for (final line in [
+      shop.single('Topping Oreo', 1),
+      shop.bundle('Paket 3 Topping', {'Topping Keju': 2, 'Topping Oreo': 1}),
+    ]) {
+      await expectLater(
+          shop.sell([shop.single('Klasik Original', 1), line]),
+          throwsApp('Topping Oreo ditandai habis'));
+    }
+    await expectNothingSaved();
+    await shop.sell([shop.single('Topping Keju', 1)]);
+
+    await shop.markSoldOut('Topping Oreo', soldOut: false);
+    await shop.sell([shop.single('Topping Oreo', 1)]);
+  });
+
+  test('mengulang keranjang tersimpan tetap berhasil walau rasanya baru habis',
+      () async {
+    final cart = shop.cart([shop.single('Topping Oreo', 10)]);
+    Future<String> pay() => shop.sales.checkout(
+        cashier: shop.sari, cart: cart, payment: const PaymentInput.qris());
+    await pay();
+    await shop.markSoldOut('Topping Oreo');
+    expect(await pay(), cart.id);
+    expect(await db.select(db.sales).get(), hasLength(1));
   });
 
   test('gagal di langkah terakhir membatalkan semuanya', () async {
@@ -142,7 +187,7 @@ void main() {
             payment: const PaymentInput.qris()),
         throwsA(anything));
     await expectNothingSaved();
-    expect((await shop.level('Topping Oreo')).available, 10);
+    expect((await shop.level('Donat')).available, 10);
     expect((await shop.settings.cartDraft())?.id, cart.id);
   });
 
@@ -154,7 +199,7 @@ void main() {
     expect(await pay(), cart.id);
     expect(await db.select(db.sales).get(), hasLength(1));
     expect(await db.select(db.payments).get(), hasLength(1));
-    expect((await shop.level('Topping Oreo')).available, 8);
+    expect((await shop.level('Donat')).available, 8);
   });
 
   test('nomor struk berurutan dan mulai lagi tiap hari', () async {
@@ -171,7 +216,7 @@ void main() {
     await db.update(db.sales).write(const SalesCompanion(status: Value('voided')));
     expect(await receiptNo(), '$code-20261219-003');
     shop.now += 24 * 60 * 60 * 1000;
-    await shop.produce({'Topping Oreo': 1});
+    await shop.produce({'Donat': 1});
     expect(await receiptNo(), '$code-20261220-001');
   });
 
@@ -190,8 +235,7 @@ void main() {
         actor: shop.sari,
         shiftId: open!.shift.id,
         countedCash: 100000,
-        leftovers:
-            shop.counts({for (final name in shop.flavors.keys) name: 10}));
+        leftovers: shop.counts({'Donat': 10, 'Bomboloni': 10}));
     await expectLater(
         shop.sell([shop.single('Topping Oreo', 1)]), throwsApp('shift'));
     await expectNothingSaved();

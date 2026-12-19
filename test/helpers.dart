@@ -11,6 +11,7 @@ import 'package:kasir_donat/data/repositories/sales_repository.dart';
 import 'package:kasir_donat/data/repositories/settings_repository.dart';
 import 'package:kasir_donat/data/repositories/shift_repository.dart';
 import 'package:kasir_donat/data/repositories/stock_repository.dart';
+import 'package:kasir_donat/domain/availability.dart';
 import 'package:kasir_donat/domain/cart.dart';
 
 /// Database contoh dengan menu awal, owner Katon, dan kasir Sari.
@@ -53,13 +54,20 @@ class TestShop {
   Product productOf(String flavor) =>
       products.values.firstWhere((p) => p.id == flavors[flavor]!.productId);
 
+  /// Produksi atau koreksi per stok induk: Donat, Bomboloni.
   Future<void> produce(Map<String, int> changes) => stock.addProduction(
         actor: owner,
         changes: counts(changes),
       );
 
-  Future<StockLevel> level(String flavor) async =>
-      (await stock.levels('2026-12-19'))[flavors[flavor]!.id]!;
+  Future<StockLevel> level(String stockItem) async =>
+      (await stock.levels('2026-12-19'))[menuId('stock', stockItem)]!;
+
+  Future<void> markSoldOut(String flavor, {bool soldOut = true, User? actor}) =>
+      stock.setFlavorSoldOut(
+          actor: actor ?? sari,
+          flavorId: flavors[flavor]!.id,
+          soldOut: soldOut);
 
   CartFlavor pick(String name, int qty) => CartFlavor(
         flavorId: flavors[name]!.id,
@@ -102,9 +110,9 @@ class TestShop {
       sales.checkout(
           cashier: cashier ?? sari, cart: cart(lines), payment: payment);
 
-  /// Nama lengkap rasa -> jumlah menjadi id rasa -> jumlah.
+  /// Nama stok induk -> jumlah menjadi id stok induk -> jumlah.
   Map<String, int> counts(Map<String, int> byName) =>
-      byName.map((name, qty) => MapEntry(flavors[name]!.id, qty));
+      byName.map((name, qty) => MapEntry(menuId('stock', name), qty));
 
   Future<User> addCashier(String name, String pin) =>
       auth.addUser(actor: owner, name: name, role: roleCashier, pin: pin);

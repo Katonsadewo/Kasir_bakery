@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/time.dart';
+import 'package:kasir_donat/domain/availability.dart';
 import 'package:kasir_donat/domain/cart.dart';
 
 CartFlavor flavor(String id, int qty, {String product = 'topping'}) =>
@@ -36,6 +37,9 @@ void main() {
       expect(cart.qtyOf('oreo'), 4);
       expect(cart.qtyOf('oreo', exceptLineId: 'paket'), 2);
       expect(cart.flavorTotals, {'oreo': 4, 'keju': 1});
+      expect(cart.stockTotals({'topping': 'donat'}), {'donat': 5});
+      expect(cart.stockTotals({'topping': 'donat'}, exceptLineId: 'paket'),
+          {'donat': 2});
     });
 
     test('ubah jumlah: 0 menghapus, paket tidak terpengaruh', () {
@@ -79,10 +83,22 @@ void main() {
   group('Pilih rasa paket', () {
     const empty = BundleSelection(needs: {'klasik': 1, 'topping': 2});
 
+    Availability stock(int donat, {Set<String> soldOut = const {}}) =>
+        Availability(
+          levels: {
+            'donat': StockLevel(
+                stockItemId: 'donat', name: 'Donat', produced: donat, sold: 0),
+          },
+          soldOut: soldOut,
+          stockItemOf: const {'klasik': 'donat', 'topping': 'donat'},
+        );
     BundleSelection add(BundleSelection s, String id, String product,
-            {int available = 99}) =>
+            {Availability? from}) =>
         s.add(
-            flavorId: id, productId: product, name: id, available: available);
+            flavorId: id,
+            productId: product,
+            name: id,
+            stock: from ?? stock(99));
 
     test('lengkap hanya bila jumlah tiap jenis pas', () {
       var s = add(add(empty, 'oreo', 'topping'), 'oreo', 'topping');
@@ -102,10 +118,32 @@ void main() {
     });
 
     test('tidak bisa melebihi sisa stok', () {
-      final s = add(add(empty, 'oreo', 'topping', available: 1), 'oreo',
-          'topping', available: 1);
+      final s = add(add(empty, 'oreo', 'topping', from: stock(1)), 'oreo',
+          'topping', from: stock(1));
       expect(s.qtyOf('oreo'), 1);
-      expect(add(empty, 'oreo', 'topping', available: 0).flavors, isEmpty);
+      expect(add(empty, 'oreo', 'topping', from: stock(0)).flavors, isEmpty);
+    });
+
+    test('Klasik dan Topping berbagi sisa Donat, bukan per rasa', () {
+      final two = stock(2);
+      var s = add(empty, 'gula', 'klasik', from: two);
+      expect(s.leftOf('topping', two), 1);
+      s = add(s, 'oreo', 'topping', from: two);
+      expect(s.leftOf('topping', two), 0);
+      expect(s.missingOf('topping'), 1);
+      expect(s.canAdd(flavorId: 'keju', productId: 'topping', stock: two),
+          isFalse);
+      // Setelah satu dibuang, jatahnya bisa dipakai jenis lain.
+      s = add(s.remove('gula'), 'keju', 'topping', from: two);
+      expect(s.countOf('topping'), 2);
+    });
+
+    test('rasa yang ditandai habis tidak bisa ditambah, bisa dikurangi', () {
+      final s = add(empty, 'oreo', 'topping');
+      final out = stock(99, soldOut: {'oreo'});
+      expect(add(s, 'oreo', 'topping', from: out).qtyOf('oreo'), 1);
+      expect(add(s, 'keju', 'topping', from: out).qtyOf('keju'), 1);
+      expect(s.remove('oreo').flavors, isEmpty);
     });
 
     test('isi berlebih atau jenis salah dari luar tidak dianggap lengkap', () {

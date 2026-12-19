@@ -166,7 +166,7 @@ class SalesRepository {
   final DeviceRepository _device;
 
   /// Menyimpan transaksi: semua tersimpan atau tidak sama sekali. Harga, isi
-  /// paket, dan stok diperiksa ulang di sini, tidak percaya pada tampilan.
+  /// paket, stok induk, dan rasa habis diperiksa ulang di sini, tidak percaya pada tampilan.
   /// Mengembalikan id transaksi.
   Future<String> checkout({
     required User cashier,
@@ -193,7 +193,9 @@ class SalesRepository {
       }
 
       final lines = await _verifiedLines(cart);
-      await _validateStock(Cart(id: cart.id, lines: lines), date);
+      final stock = await _stock.availability(date);
+      final problems = stock.problemsOf(Cart(id: cart.id, lines: lines));
+      if (problems.isNotEmpty) throw AppException(problems.join('\n'));
 
       final total = cart.total;
       final received = payment.cashReceived;
@@ -236,6 +238,7 @@ class SalesRepository {
                 saleItemId: itemId,
                 flavorId: f.flavorId,
                 flavorName: f.name,
+                stockItemId: stock.stockItemOf[f.productId]!,
                 qty: f.qty,
               ));
         }
@@ -432,17 +435,6 @@ class SalesRepository {
       ));
     }
     return verified;
-  }
-
-  Future<void> _validateStock(Cart cart, String date) async {
-    final levels = await _stock.levels(date);
-    final totals = cart.flavorTotals;
-    for (final f in cart.lines.expand((l) => l.flavors)) {
-      final available = levels[f.flavorId]?.available ?? 0;
-      if (totals[f.flavorId]! > available) {
-        throw AppException('Stok ${f.name} tinggal $available.');
-      }
-    }
   }
 
   /// Kode perangkat-tanggal-urutan. Transaksi tidak pernah dihapus, jadi

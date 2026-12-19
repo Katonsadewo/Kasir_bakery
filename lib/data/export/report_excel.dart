@@ -190,7 +190,7 @@ void _shiftsSheet(Excel excel, PeriodReport report) {
 void _stockSheet(Excel excel, PeriodReport report) {
   final sheet = _Sheet(excel, 'Stok', const {
     'Tanggal': 12,
-    'Rasa': 30,
+    'Stok induk': 18,
     'Produksi': 11,
     'Terjual': 11,
     'Sisa menurut aplikasi': 22,

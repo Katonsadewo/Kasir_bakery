@@ -95,35 +95,104 @@ Future<Uint8List> buildReportPdf(PeriodReport report, ReportFonts fonts) {
         for (final cashier in report.cashiers)
           [text(cashier.name), '${cashier.count}', formatRupiah(cashier.total)],
       ]),
+      ..._stockSections(report, text),
     ],
   ));
   return document.save();
 }
 
+/// Satu baris per stok induk, dijumlahkan untuk seluruh periode supaya tetap
+/// ringkas; rincian tiap tanggal ada di Excel. Karena selisih lebih dan kurang
+/// bisa saling menutupi dalam jumlah, tanggal yang selisih didaftar terpisah.
+List<pw.Widget> _stockSections(
+    PeriodReport report, String Function(String) text) {
+  final manyDays = report.period.from != report.period.to;
+  final different = [
+    for (final row in report.stock)
+      if ((row.difference ?? 0) != 0) row,
+  ];
+  String number(int? value) => value == null ? '-' : '$value';
+
+  return [
+    ..._section('Stok', [
+      'Stok induk',
+      'Produksi',
+      'Terjual',
+      'Sisa menurut aplikasi',
+      'Sisa dihitung',
+      'Selisih',
+      if (manyDays) 'Hari dihitung',
+    ], [
+      for (final total in report.stockTotals)
+        [
+          text(total.level.name),
+          '${total.level.produced}',
+          '${total.level.sold}',
+          '${total.level.available}',
+          number(total.counted),
+          number(total.difference),
+          if (manyDays) '${total.countedDays} dari ${total.days}',
+        ],
+    ], empty: 'Tidak ada catatan stok.'),
+    if (report.stockTotals.any((t) => t.countedDays < t.days)) ...[
+      pw.SizedBox(height: 4),
+      pw.Text(
+          manyDays
+              ? 'Sisa dihitung dan selisih hanya dari hari yang sisanya '
+                  'sudah dihitung.'
+              : 'Tanda "-" berarti sisanya belum dihitung.',
+          style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+    ],
+    if (manyDays && different.isNotEmpty)
+      ..._section('Tanggal dengan selisih stok', [
+        'Tanggal',
+        'Stok induk',
+        'Sisa menurut aplikasi',
+        'Sisa dihitung',
+        'Selisih',
+      ], [
+        for (final row in different)
+          [
+            formatBusinessDate(row.businessDate),
+            text(row.name),
+            '${row.level.available}',
+            number(row.counted),
+            number(row.difference),
+          ],
+      ]),
+  ];
+}
+
 /// Bagian berjudul; pindah halaman bila sisa tempatnya hanya cukup untuk judul.
 List<pw.Widget> _section(
-        String title, List<String> headers, List<List<String>> rows) =>
+        String title, List<String> headers, List<List<String>> rows,
+        {String empty = 'Tidak ada penjualan.'}) =>
     [
       pw.NewPage(freeSpace: 90),
       pw.SizedBox(height: 16),
       pw.Text(title,
           style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
       pw.SizedBox(height: 4),
-      if (rows.isEmpty) pw.Text('Tidak ada penjualan.') else _table(headers, rows),
+      if (rows.isEmpty) pw.Text(empty) else _table(headers, rows),
     ];
 
 /// Kolom pertama teks, sisanya angka rata kanan. Judul kolom diulang di tiap
 /// halaman.
 pw.Widget _table(List<String> headers, List<List<String>> rows) =>
     pw.TableHelper.fromTextArray(
-      headers: headers,
+      headers: [
+        headers.first,
+        // Teks sendiri supaya judul yang turun baris tetap rata kanan.
+        for (final title in headers.skip(1))
+          pw.Text(title, style: _headerStyle, textAlign: pw.TextAlign.right),
+      ],
       data: rows,
       border: const pw.TableBorder(
         horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.5),
         bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5),
       ),
       cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      headerStyle: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+      headerStyle: _headerStyle,
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
       headerAlignment: pw.Alignment.centerLeft,
       headerAlignments: _numbersRight(headers.length),
@@ -133,6 +202,9 @@ pw.Widget _table(List<String> headers, List<List<String>> rows) =>
         for (var i = 1; i < headers.length; i++) i: const pw.FlexColumnWidth(2),
       },
     );
+
+const _headerStyle =
+    pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold);
 
 Map<int, pw.Alignment> _numbersRight(int columns) => {
       for (var i = 1; i < columns; i++) i: pw.Alignment.centerRight,

@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kasir_donat/data/app_database.dart';
+import 'package:kasir_donat/data/repositories/device_repository.dart';
+import 'package:kasir_donat/domain/availability.dart';
+import 'package:kasir_donat/domain/cart.dart';
+
+import 'helpers.dart';
+
+void main() {
+  group('Tanda habis', () {
+    late TestShop shop;
+    setUp(() async {
+      shop = await TestShop.open();
+      await shop.shifts.openShift(user: shop.sari, openingCash: 0);
+      await shop.produce({'Donat': 10});
+    });
+    tearDown(() => shop.db.close());
+
+    String id(String flavor) => shop.flavors[flavor]!.id;
+    Future<List<FlavorMark>> marks() =>
+        shop.db.select(shop.db.flavorMarks).get();
+    Future<Set<String>> today() => shop.stock.soldOut('2026-12-19');
+
+    test('ditandai, dibatalkan, dan tercatat; stok tidak berubah', () async {
+      await shop.markSoldOut('Topping Oreo');
+      expect(await today(), {id('Topping Oreo')});
+      // Waktu yang sama persis: entri terakhir yang berlaku.
+      await shop.markSoldOut('Topping Oreo', soldOut: false);
+      expect(await today(), isEmpty);
+      await shop.markSoldOut('Topping Oreo', actor: shop.owner);
+      expect(await today(), {id('Topping Oreo')});
+      expect((await shop.level('Donat')).available, 10);
+
+      final saved = await marks();
+      expect(saved.map((m) => m.status), ['sold_out', 'available', 'sold_out']);
+      expect(saved.map((m) => m.userId),
+          [shop.sari.id, shop.sari.id, shop.owner.id]);
+      expect(saved.first.deviceId, await shop.settings.deviceId());
+      expect(saved.first.createdAt, shop.now);
+
+      final audit = await shop.audit('mark_sold_out');
+      expect(audit, hasLength(2));
+      expect(audit.first.entityId, id('Topping Oreo'));
+      expect(jsonDecode(audit.first.detail!)['name'], 'Topping Oreo');
+      expect(await shop.audit('mark_available'), hasLength(1));
+    });
+
+    test('status yang sama tidak menambah entri', () async {
+      await shop.markSoldOut('Topping Oreo', soldOut: false);
+      expect(await marks(), isEmpty);
+      await Future.wait([
+        shop.markSoldOut('Topping Oreo'),
+        shop.markSoldOut('Topping Oreo'),
+      ]);
+      expect(await marks(), hasLength(1));
+      expect(await shop.audit('mark_sold_out'), hasLength(1));
+    });
+
+    test('hilang sendiri tepat tengah malam WIB', () async {
+      await shop.markSoldOut('Topping Oreo');
+      shop.now = wib(20, 0) - 1;
+      await expectLater(shop.sell([shop.single('Topping Oreo', 1)]),
+          throwsApp('ditandai habis'));
+      shop.now += 1;
+      await shop.produce({'Donat': 1});
+      await shop.sell([shop.single('Topping Oreo', 1)]);
+      expect(await shop.stock.soldOut('2026-12-20'), isEmpty);
+      // Riwayat tanggal 19 tetap ada.
+      expect(await today(), {id('Topping Oreo')});
+    });
+
+    test('boleh di perangkat stok; pengguna nonaktif dan rasa salah ditolak',
+        () async {
+      await shop.forceRole(DeviceRole.stock);
+      await shop.markSoldOut('Topping Oreo');
+      final budi = await shop.addCashier('Budi', '2222');
+      await shop.auth
+          .setActive(actor: shop.owner, userId: budi.id, active: false);
+      await expectLater(
+          shop.markSoldOut('Topping Keju', actor: budi), throwsApp('nonaktif'));
+      await expectLater(
+          shop.stock.setFlavorSoldOut(
+              actor: shop.sari, flavorId: 'x', soldOut: true),
+          throwsApp('Rasa tidak ditemukan'));
+      expect(await marks(), hasLength(1));
+    });
+
+    test('watchSoldOut ikut berubah', () async {
+      final check = expectLater(
+          shop.stock.watchSoldOut('2026-12-19').map((ids) => ids.length),
+          emitsInOrder([0, 1, 0]));
+      await pumpEventQueue();
+      await shop.markSoldOut('Topping Oreo');
+      await pumpEventQueue();
+      await shop.markSoldOut('Topping Oreo', soldOut: false);
+      await check;
+    });
+  });
+
+  group('Yang bisa dijual', () {
+    Availability stock({
+      int donat = 10,
+      int bomboloni = 10,
+      Set<String> soldOut = const {},
+      Map<String, int> inCart = const {},
+    }) =>
+        Availability(
+          levels: {
+            for (final (id, name, qty) in [
+              ('d', 'Donat', donat),
+              ('b', 'Bomboloni', bomboloni),
+            ])
+              id: StockLevel(
+                  stockItemId: id, name: name, produced: qty, sold: 0),
+          },
+          soldOut: soldOut,
+          stockItemOf: const {'klasik': 'd', 'topping': 'd', 'classic': 'b'},
+          inCart: inCart,
+        );
+    const mixDonat = <BundleItemInfo>[
+      (productId: 'klasik', name: 'Donat Klasik', qty: 3, flavorIds: ['gula']),
+      (
+        productId: 'topping',
+        name: 'Donat Topping',
+        qty: 3,
+        flavorIds: ['oreo', 'keju']
+      ),
+    ];
+    const withBomboloni = <BundleItemInfo>[
+      (productId: 'klasik', name: 'Donat Klasik', qty: 3, flavorIds: ['gula']),
+      (
+        productId: 'classic',
+        name: 'Bomboloni Classic',
+        qty: 3,
+        flavorIds: ['vanila']
+      ),
+    ];
+
+    test('sisa dikurangi isi keranjang, tidak pernah minus', () {
+      final s = stock(inCart: {'d': 4, 'b': 12});
+      expect((s.left('d'), s.left('b')), (6, 0));
+      expect((s.leftFor('topping'), s.leftFor('tidak ada')), (6, 0));
+    });
+
+    test('rasa: alasan tidak bisa dipilih', () {
+      String? block(Availability s) =>
+          s.flavorBlock(productId: 'topping', flavorId: 'oreo');
+      expect(block(stock(donat: 1)), isNull);
+      expect(block(stock(bomboloni: 0)), isNull);
+      expect(block(stock(donat: 0)), 'Stok Donat habis');
+      expect(block(stock(inCart: {'d': 10})), 'Semua Donat sudah di pesanan');
+      expect(block(stock(soldOut: {'oreo'})), 'Habis hari ini');
+    });
+
+    test('paket: isi dijumlahkan per stok induk', () {
+      expect(stock(donat: 6, bomboloni: 0).bundleBlock(mixDonat), isNull);
+      expect(stock(donat: 5).bundleBlock(mixDonat),
+          'Stok Donat tinggal 5, perlu 6');
+      expect(stock(inCart: {'d': 5}).bundleBlock(mixDonat),
+          'Stok Donat tinggal 5, perlu 6');
+      expect(stock(donat: 3, bomboloni: 2).bundleBlock(withBomboloni),
+          'Stok Bomboloni tinggal 2, perlu 3');
+    });
+
+    test('paket: terkunci hanya bila semua rasa satu jenisnya habis', () {
+      expect(stock(soldOut: {'oreo'}).bundleBlock(mixDonat), isNull);
+      expect(stock(soldOut: {'oreo', 'keju'}).bundleBlock(mixDonat),
+          'Semua rasa Donat Topping habis');
+      expect(stock(soldOut: {'oreo', 'keju'}).bundleBlock(withBomboloni),
+          isNull);
+    });
+
+    test('jenis tanpa stok induk tidak bisa dijual', () {
+      const cart = Cart(id: 'a', lines: [
+        CartLine(
+          id: 'x',
+          productId: 'lain',
+          productName: 'Lain',
+          unitPrice: 1,
+          isBundle: false,
+          flavors: [
+            CartFlavor(flavorId: 'f', productId: 'lain', name: 'Lain A', qty: 1),
+          ],
+        ),
+      ]);
+      expect(stock().problemsOf(cart), ['Rasa Lain A tidak tersedia.']);
+      expect(() => stock().checkAdded(const Cart(id: 'a'), cart),
+          throwsApp('tidak tersedia'));
+    });
+  });
+}

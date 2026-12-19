@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
@@ -32,6 +32,32 @@ void main() {
     expect(price['Donat Klasik'], 6000);
   });
 
+  test('jenis satuan punya stok induk, paket tidak', () async {
+    final names = {
+      for (final i in await db.select(db.stockItems).get()) i.id: i.name,
+    };
+    expect(names.values, ['Donat', 'Bomboloni']);
+    final products = await db.select(db.products).get();
+    expect({
+      for (final p in products)
+        if (p.kind == 'single') p.name: names[p.stockItemId],
+    }, {
+      'Donat Klasik': 'Donat',
+      'Donat Topping': 'Donat',
+      'Bomboloni Classic': 'Bomboloni',
+      'Bomboloni Premium': 'Bomboloni',
+    });
+    expect(
+        products.where((p) => p.kind == 'bundle').map((p) => p.stockItemId),
+        everyElement(isNull));
+
+    // Dijaga database juga.
+    final single = db.update(db.products)..where((t) => t.kind.equals('single'));
+    await expectLater(
+        single.write(const ProductsCompanion(stockItemId: Value(null))),
+        throwsA(anything));
+  });
+
   test('isi paket Mix Donat = 3 Klasik + 3 Topping', () async {
     final products = await db.select(db.products).get();
     final mix = products.firstWhere((p) => p.name == 'Paket Mix Donat');
@@ -51,6 +77,7 @@ void main() {
     addTearDown(other.close);
 
     Future<List<String>> menuIds(AppDatabase db) async => [
+          for (final i in await db.select(db.stockItems).get()) i.id,
           for (final p in await db.select(db.products).get()) p.id,
           for (final f in await db.select(db.flavors).get()) f.id,
         ];
@@ -59,7 +86,7 @@ void main() {
             (i.bundleId, i.productId, i.qty),
         };
     final ids = await menuIds(db);
-    expect(ids, hasLength(4 + 12 + 21));
+    expect(ids, hasLength(2 + 4 + 12 + 21));
     expect(ids.toSet(), hasLength(ids.length));
     expect(await menuIds(other), ids);
     expect(await contents(other), await contents(db));
@@ -76,6 +103,13 @@ void main() {
       for (final f in await db.select(db.flavors).get())
         if (f.name == 'Lotus') f.productId: f.id,
     };
+    final stock = {
+      for (final i in await db.select(db.stockItems).get()) i.name: i.id,
+    };
+    expect(stock, {
+      'Donat': '5fbf3f7d-0f4c-5ef5-a0a8-5d4df5fa628f',
+      'Bomboloni': 'c00e0ee6-a049-5fd1-960c-9491206a0f64',
+    });
     expect(products['Donat Topping'], '2ece91dc-01d2-5d89-ab9d-5a1ce0b5bac3');
     expect(products['Paket Mix Bomboloni'], 'eaa71d0c-1920-57bd-9601-517536d2e8a2');
     expect(lotus, {

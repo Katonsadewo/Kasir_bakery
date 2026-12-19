@@ -54,7 +54,7 @@ void main() {
   }) async {
     final app = await AppTester.start(tester,
         asOwner: true,
-        stock: {'Klasik Original': 5},
+        stock: {'Donat': 5},
         size: size,
         textScale: textScale,
         arrange: (shop) async {

@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/time.dart';
 import '../../data/repositories/stock_repository.dart';
 
-/// Isian sisa donat per rasa yang diproduksi pada [businessDate].
+/// Isian sisa per stok induk yang diproduksi pada [businessDate].
 class LeftoverForm extends StatelessWidget {
   const LeftoverForm({
     super.key,
     required this.businessDate,
-    required this.flavors,
+    required this.items,
     required this.inputOf,
     required this.enabled,
     required this.onChanged,
@@ -17,29 +17,30 @@ class LeftoverForm extends StatelessWidget {
 
   /// Tanggal shift dibuka, bisa kemarin bila ditutup lewat tengah malam.
   final String businessDate;
-  final List<FlavorName> flavors;
-  final TextEditingController Function(String flavorId) inputOf;
+  final List<StockItemName> items;
+  final TextEditingController Function(String stockItemId) inputOf;
   final bool enabled;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
     final date = formatBusinessDate(businessDate);
-    if (flavors.isEmpty) {
-      return Text('Tidak ada produksi pada $date, jadi sisa donat tidak perlu '
+    if (items.isEmpty) {
+      return Text('Tidak ada produksi pada $date, jadi sisanya tidak perlu '
           'diisi.');
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Sisa donat', style: Theme.of(context).textTheme.titleLarge),
-        Text('Hitung yang tersisa dari produksi $date. Isi 0 kalau habis.'),
+        Text('Sisa akhir hari', style: Theme.of(context).textTheme.titleLarge),
+        Text('Hitung semua yang tersisa dari produksi $date, apa pun '
+            'rasanya. Isi 0 kalau habis.'),
         const SizedBox(height: 8),
-        for (final flavor in flavors)
+        for (final item in items)
           _LeftoverRow(
-            key: ValueKey(flavor.flavorId),
-            name: flavor.name,
-            input: inputOf(flavor.flavorId),
+            key: ValueKey(item.stockItemId),
+            name: item.name,
+            input: inputOf(item.stockItemId),
             enabled: enabled,
             onChanged: onChanged,
           ),

@@ -7,12 +7,13 @@ import 'package:kasir_donat/domain/cart.dart';
 import 'package:kasir_donat/features/reports/daily_report_screen.dart';
 import 'package:kasir_donat/features/sales/sale_detail_screen.dart';
 import 'package:kasir_donat/features/shifts/shift_widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'helpers.dart';
 import 'widget_helpers.dart';
 
 void main() {
-  const stock = {'Klasik Original': 10, 'Topping Oreo': 10, 'Topping Keju': 4};
+  const stock = {'Donat': 20, 'Bomboloni': 4};
 
   /// Dijual 58.000 (tunai 40.000, QRIS 18.000), void 6.000, shift ditutup.
   Future<void> fullDay(TestShop shop) async {
@@ -28,8 +29,7 @@ void main() {
         actor: shop.sari,
         shiftId: shift.id,
         countedCash: 140000,
-        leftovers: shop.counts(
-            {'Klasik Original': 7, 'Topping Oreo': 4, 'Topping Keju': 5}));
+        leftovers: shop.counts({'Donat': 11, 'Bomboloni': 5}));
   }
 
   Future<void> openReport(AppTester app) async {
@@ -60,11 +60,21 @@ void main() {
     expect(row('1x Paket Mix Donat', formatRupiah(40000)), findsOneWidget);
     expect(row('Topping Oreo', '5 pcs'), findsOneWidget);
     expect(row('Klasik Original', '3 pcs'), findsOneWidget);
-    expect(find.text('Produksi 10 · Terjual 5 · Sisa aplikasi 5'),
-        findsOneWidget);
-    expect(find.text('Sisa dihitung 7 · Pas'), findsOneWidget);
-    expect(find.text('Sisa dihitung 4 · Kurang 1'), findsOneWidget);
-    expect(find.text('Sisa dihitung 5 · Lebih 1'), findsOneWidget);
+    // Tiap baris: Donat, lalu Bomboloni.
+    for (final (label, donat, bomboloni) in [
+      ('Produksi', '20', '4'),
+      ('Terjual', '8', '0'),
+      ('Sisa menurut aplikasi', '12', '4'),
+      ('Sisa dihitung', '11', '5'),
+      ('Selisih', 'Kurang 1', 'Lebih 1'),
+    ]) {
+      expect(
+          tester
+              .widgetList<AmountRow>(find.byWidgetPredicate(
+                  (w) => w is AmountRow && w.label == label))
+              .map((w) => w.value),
+          [donat, bomboloni]);
+    }
     expect(find.textContaining('belum final'), findsNothing);
 
     expect(find.textContaining('Tidak masuk total'), findsOneWidget);
@@ -97,7 +107,9 @@ void main() {
 
     // Pemilih tanggal tidak menerima besok.
     await app.tapText('Hari ini, Sabtu, 19 Des 2026');
-    await app.tap(find.text('20'));
+    // Angka 20 juga ada di bagian stok.
+    await app.tap(find.descendant(
+        of: find.byType(Dialog), matching: find.text('20')));
     await app.tapText('OKE');
     expect(find.text('Hari ini, Sabtu, 19 Des 2026'), findsOneWidget);
     await app.tapText('Hari ini, Sabtu, 19 Des 2026');
@@ -127,7 +139,8 @@ void main() {
     final app = await AppTester.start(tester, stock: stock, asOwner: true);
     await openReport(app);
     expect(find.textContaining('belum final'), findsOneWidget);
-    expect(find.text('Sisa belum dihitung'), findsNWidgets(3));
+    expect(row('Sisa dihitung', 'Belum dihitung'), findsNWidgets(2));
+    expect(find.text('Selisih'), findsNothing);
     expect(find.textContaining('hanya berisi data dari perangkat ini'),
         findsNothing);
     await app.close();
@@ -178,7 +191,7 @@ void main() {
           size: size,
           textScale: 2);
       await openReport(app);
-      await tester.ensureVisible(find.text('Sisa dihitung 5 · Lebih 1'));
+      await tester.ensureVisible(find.text('Lebih 1'));
       await tester.pumpAndSettle();
       await app.tapText('DIBATALKAN');
       expect(find.byType(SaleDetailScreen), findsOneWidget);

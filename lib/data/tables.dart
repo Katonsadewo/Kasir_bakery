@@ -17,9 +17,26 @@ class Users extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Stok induk: Donat dan Bomboloni. Semua stok dihitung di sini, bukan per rasa.
+class StockItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get kind => text()(); // single | bundle
+
+  /// Wajib untuk single, null untuk bundle.
+  TextColumn get stockItemId =>
+      text().nullable().references(StockItems, #id)();
   TextColumn get name => text()();
   IntColumn get price => integer()();
   TextColumn get photoPath => text().nullable()();
@@ -30,6 +47,10 @@ class Products extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints =>
+      ["CHECK ((kind = 'single') = (stock_item_id IS NOT NULL))"];
 }
 
 @TableIndex(name: 'idx_flavors_product_active', columns: {#productId, #isActive})
@@ -116,6 +137,10 @@ class SaleItemFlavors extends Table {
   TextColumn get saleItemId => text().references(SaleItems, #id)();
   TextColumn get flavorId => text().references(Flavors, #id)();
   TextColumn get flavorName => text()(); // salinan, mis. "Topping Oreo"
+
+  /// Salinan stok induk saat dijual, supaya riwayat stok tidak ikut berubah
+  /// bila menu diubah.
+  TextColumn get stockItemId => text().references(StockItems, #id)();
   IntColumn get qty => integer()();
 
   @override
@@ -137,13 +162,31 @@ class Payments extends Table {
 }
 
 /// Hanya ditambah, tidak pernah ditimpa. Stok terjual dihitung dari penjualan.
-@TableIndex(name: 'idx_stock_days_flavor_date', columns: {#flavorId, #businessDate})
+@TableIndex(
+    name: 'idx_stock_days_item_date', columns: {#stockItemId, #businessDate})
 class StockDays extends Table {
   TextColumn get id => text()();
-  TextColumn get flavorId => text().references(Flavors, #id)();
+  TextColumn get stockItemId => text().references(StockItems, #id)();
   TextColumn get businessDate => text()();
   IntColumn get producedQty => integer().withDefault(const Constant(0))();
   IntColumn get leftoverQty => integer().nullable()();
+  TextColumn get deviceId => text()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Rasa yang ditandai habis untuk satu hari walau stok induknya masih ada.
+/// Hanya ditambah; entri terbaru per rasa dan tanggal yang berlaku.
+@TableIndex(
+    name: 'idx_flavor_marks_date_flavor', columns: {#businessDate, #flavorId})
+class FlavorMarks extends Table {
+  TextColumn get id => text()();
+  TextColumn get flavorId => text().references(Flavors, #id)();
+  TextColumn get businessDate => text()();
+  TextColumn get status => text()(); // sold_out | available
+  TextColumn get userId => text().references(Users, #id)();
   TextColumn get deviceId => text()();
   IntColumn get createdAt => integer()();
 

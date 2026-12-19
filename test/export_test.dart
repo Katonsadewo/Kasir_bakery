@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/export/export_text.dart';
 import 'package:kasir_donat/data/export/report_excel.dart';
@@ -111,7 +112,7 @@ void main() {
     shop.now = wib(18, 20);
     final first =
         await shop.shifts.openShift(user: shop.sari, openingCash: 50000);
-    await shop.produce({'Klasik Original': 10, 'Topping Oreo': 10});
+    await shop.produce({'Donat': 20, 'Bomboloni': 5});
     await shop.sell([
       shop.single('Topping Oreo', 2),
       shop.bundle(
@@ -122,10 +123,10 @@ void main() {
         actor: shop.sari,
         shiftId: first.id,
         countedCash: 107000,
-        leftovers: shop.counts({'Klasik Original': 7, 'Topping Oreo': 4}));
+        leftovers: shop.counts({'Donat': 11, 'Bomboloni': 5}));
     shop.now = wib(19, 20);
     await shop.shifts.openShift(user: budi, openingCash: 0);
-    await shop.produce({'Klasik Original': 10, 'Topping Keju': 10});
+    await shop.produce({'Donat': 20});
     final id = await shop.sell([
       shop.bundle('Paket Mix Donat', {'Klasik Original': 3, 'Topping Keju': 3}),
       shop.single('Topping Keju', 1),
@@ -133,7 +134,7 @@ void main() {
     await shop.voidSale(id, actor: budi);
     await shop.sell([shop.single('Klasik Original', 2)], cashier: budi);
     shop.now = wib(20, 0, 30);
-    await shop.produce({'Topping Keju': 5});
+    await shop.produce({'Donat': 5});
     await shop.sell([shop.single('Topping Keju', 1)], cashier: budi);
   }
 
@@ -214,10 +215,10 @@ void main() {
               .millisecondsSinceEpoch;
       shop.now = at(2026, 12, 31, 23, 59);
       await shop.shifts.openShift(user: shop.sari, openingCash: 0);
-      await shop.produce({'Topping Oreo': 5});
+      await shop.produce({'Donat': 5});
       await shop.sell([shop.single('Topping Oreo', 1)]);
       shop.now = at(2027, 1, 1, 0, 0);
-      await shop.produce({'Topping Oreo': 5});
+      await shop.produce({'Donat': 5});
       await shop.sell([shop.single('Topping Oreo', 2)]);
 
       expect((await periodReport(december)).total, 9000);
@@ -248,7 +249,7 @@ void main() {
     test('sisa dihitung = entri terbaru per tanggal', () async {
       for (final (day, leftovers) in [(18, [4, 3]), (19, [5])]) {
         shop.now = wib(day, 9);
-        await shop.produce({'Topping Oreo': 5});
+        await shop.produce({'Donat': 5});
         for (final left in leftovers) {
           shop.now += 60000;
           final shift =
@@ -257,7 +258,7 @@ void main() {
               actor: shop.sari,
               shiftId: shift.id,
               countedCash: 0,
-              leftovers: shop.counts({'Topping Oreo': left}));
+              leftovers: shop.counts({'Donat': left}));
         }
       }
       expect(
@@ -265,6 +266,32 @@ void main() {
               (s) => (s.businessDate, s.level.available, s.counted)),
           [('2026-12-18', 5, 3), ('2026-12-19', 5, 5)]);
     });
+  });
+
+  test('jumlah stok periode: selisih hanya dari tanggal yang dihitung',
+      () async {
+    await busyDays();
+    (String, int, int, int, int?, int?, int, int) row(StockTotal t) => (
+          t.level.name,
+          t.level.produced,
+          t.level.sold,
+          t.level.available,
+          t.counted,
+          t.difference,
+          t.countedDays,
+          t.days,
+        );
+    expect((await periodReport(december)).stockTotals.map(row), [
+      ('Donat', 45, 11, 34, 11, -1, 1, 3),
+      ('Bomboloni', 5, 0, 5, 5, 0, 1, 1),
+    ]);
+    expect(
+        (await periodReport(ReportPeriod.today('2026-12-19')))
+            .stockTotals
+            .map(row),
+        [('Donat', 20, 2, 18, null, null, 0, 1)]);
+    expect((await periodReport(ReportPeriod.today('2026-12-21'))).stockTotals,
+        isEmpty);
   });
 
   group('Excel', () {
@@ -353,20 +380,15 @@ void main() {
       await busyDays();
       final stock = SheetReader(await excelOf(december), 'Stok');
       DateCellValue day(int d) => DateCellValue(year: 2026, month: 12, day: d);
-      expect(stock.column('Tanggal'),
-          [day(18), day(18), day(19), day(19), day(20)]);
-      expect(stock.texts('Rasa'), [
-        'Klasik Original',
-        'Topping Oreo',
-        'Klasik Original',
-        'Topping Keju',
-        'Topping Keju',
-      ]);
-      expect(stock.numbers('Produksi'), [10, 10, 10, 10, 5]);
-      expect(stock.numbers('Terjual'), [3, 5, 2, 0, 1]);
-      expect(stock.numbers('Sisa menurut aplikasi'), [7, 5, 8, 10, 4]);
-      expect(stock.numbers('Sisa dihitung'), [7, 4, null, null, null]);
-      expect(stock.numbers('Selisih'), [0, -1, null, null, null]);
+      expect(stock.column('Tanggal'), [day(18), day(18), day(19), day(20)]);
+      expect(stock.titles, isNot(contains('Rasa')));
+      expect(stock.texts('Stok induk'),
+          ['Donat', 'Bomboloni', 'Donat', 'Donat']);
+      expect(stock.numbers('Produksi'), [20, 5, 20, 5]);
+      expect(stock.numbers('Terjual'), [8, 0, 2, 1]);
+      expect(stock.numbers('Sisa menurut aplikasi'), [12, 5, 18, 4]);
+      expect(stock.numbers('Sisa dihitung'), [11, 5, null, null]);
+      expect(stock.numbers('Selisih'), [-1, 0, null, null]);
     });
 
     test('teks pengguna tetap teks, utuh, dan tidak merusak berkas', () async {
@@ -384,7 +406,7 @@ void main() {
       await shop.settings.setStoreName(actor: shop.owner, name: '=A1 & <toko>');
       final cashier = await shop.addCashier('=SUM(A1)', '2222');
       await shop.shifts.openShift(user: cashier, openingCash: 0);
-      await shop.produce({'Topping Oreo': 50});
+      await shop.produce({'Donat': 50});
       for (final text in texts.keys) {
         final cart = shop.cart([shop.single('Topping Oreo', 1)]);
         await shop.sales.checkout(
@@ -446,7 +468,7 @@ void main() {
       await shop.settings.setStoreName(
           actor: shop.owner, name: 'Donat 🍩\u0001 ${'panjang ' * 1000}');
       await shop.shifts.openShift(user: cashier, openingCash: 0);
-      await shop.produce({'Topping Oreo': 1});
+      await shop.produce({'Donat': 1});
       await shop.sell([shop.single('Topping Oreo', 1)], cashier: cashier);
       final pdf = await buildReportPdf(
           await periodReport(ReportPeriod.today('2026-12-19')), await fonts());
@@ -617,10 +639,10 @@ void main() {
     });
   });
 
-  test('sisa dihitung di rasa tanpa produksi bersih tetap tampil', () async {
+  test('sisa dihitung di stok tanpa produksi bersih tetap tampil', () async {
     await db.into(db.stockDays).insert(StockDaysCompanion.insert(
           id: 'x',
-          flavorId: shop.flavors['Topping Oreo']!.id,
+          stockItemId: menuId('stock', 'Donat'),
           businessDate: '2026-12-19',
           leftoverQty: const Value(2),
           deviceId: 'd',

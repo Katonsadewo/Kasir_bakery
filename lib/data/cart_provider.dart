@@ -114,26 +114,15 @@ class CartNotifier extends AsyncNotifier<Cart> {
     });
   }
 
-  /// Hanya menolak rasa yang bertambah, supaya draf yang melebihi stok (misal
-  /// dari kemarin) tetap bisa dikurangi sedikit demi sedikit.
+  /// Aturannya di [Availability.checkAdded]. Pengurangan tidak membaca stok.
   Future<void> _checkStock(Cart current, Cart next) async {
     final before = current.flavorTotals;
     final after = next.flavorTotals;
-    final added = next.lines.expand((l) => l.flavors).where(
-        (f) => after[f.flavorId]! > (before[f.flavorId] ?? 0)).toList();
-    if (added.isEmpty) return;
+    if (after.entries.every((e) => e.value <= (before[e.key] ?? 0))) return;
 
     final today = businessDateOf(ref.read(clockProvider)());
-    final levels = await ref.read(stockRepositoryProvider).levels(today);
-    for (final f in added) {
-      final available = levels[f.flavorId]?.available ?? 0;
-      if (after[f.flavorId]! <= available) continue;
-      if (available <= 0) throw AppException('Stok ${f.name} habis.');
-      final inCart = before[f.flavorId] ?? 0;
-      throw AppException(inCart == 0
-          ? 'Stok ${f.name} tinggal $available.'
-          : 'Stok ${f.name} tinggal $available, sudah $inCart di pesanan.');
-    }
+    (await ref.read(stockRepositoryProvider).availability(today))
+        .checkAdded(current, next);
   }
 
   Cart _withSingle(Cart cart, Product product, Flavor flavor, int qty) {
@@ -164,47 +153,31 @@ class CartNotifier extends AsyncNotifier<Cart> {
   }
 }
 
-/// Sisa yang masih bisa ditambahkan per id rasa: stok hari ini dikurangi isi
-/// keranjang, tidak pernah minus. Rasa yang tidak ada di peta = 0. Isi
-/// parameter dengan id baris paket yang sedang diedit supaya isinya sendiri
-/// tidak ikut mengurangi; selain itu null.
-final remainingStockProvider =
-    Provider.autoDispose.family<Map<String, int>, String?>((ref, exceptLineId) {
-  final stock = ref.watch(todayStockProvider).valueOrNull;
+/// Apa yang masih bisa dijual hari ini, sudah dikurangi isi keranjang; null
+/// selama datanya dimuat. Isi parameter dengan id baris paket yang sedang
+/// diedit supaya isinya sendiri tidak ikut mengurangi; selain itu null.
+final availabilityProvider =
+    Provider.autoDispose.family<Availability?, String?>((ref, exceptLineId) {
+  final levels = ref.watch(todayStockProvider).valueOrNull;
+  final soldOut = ref.watch(soldOutFlavorsProvider).valueOrNull;
+  final menu = ref.watch(menuProvider).valueOrNull;
   final cart = ref.watch(cartProvider).valueOrNull;
-  if (stock == null || cart == null) return const {};
-  return stock.map((flavorId, level) {
-    final left =
-        level.available - cart.qtyOf(flavorId, exceptLineId: exceptLineId);
-    return MapEntry(flavorId, left < 0 ? 0 : left);
-  });
+  if (levels == null || soldOut == null || menu == null || cart == null) {
+    return null;
+  }
+  return Availability(
+    levels: levels,
+    soldOut: soldOut,
+    stockItemOf: menu.stockItemOf,
+    inCart: cart.stockTotals(menu.stockItemOf, exceptLineId: exceptLineId),
+  );
 });
 
-typedef OverStockFlavor = ({
-  String flavorId,
-  String name,
-  int inCart,
-  int available,
-});
-
-/// Rasa di keranjang yang melebihi stok hari ini, misal draf dari kemarin.
-/// Pembayaran pasti ditolak selama daftar ini berisi.
-final overStockProvider = Provider.autoDispose<List<OverStockFlavor>>((ref) {
-  final stock = ref.watch(todayStockProvider).valueOrNull;
+/// Pesan siap tampil tentang isi keranjang yang melebihi stok induk atau
+/// ditandai habis, misal draf dari kemarin. Pembayaran pasti ditolak selama
+/// daftar ini berisi.
+final cartProblemsProvider = Provider.autoDispose<List<String>>((ref) {
+  final stock = ref.watch(availabilityProvider(null));
   final cart = ref.watch(cartProvider).valueOrNull;
-  if (stock == null || cart == null) return const [];
-  final names = {
-    for (final f in cart.lines.expand((l) => l.flavors)) f.flavorId: f.name,
-  };
-  return [
-    for (final MapEntry(key: flavorId, value: inCart)
-        in cart.flavorTotals.entries)
-      if (inCart > (stock[flavorId]?.available ?? 0))
-        (
-          flavorId: flavorId,
-          name: names[flavorId]!,
-          inCart: inCart,
-          available: stock[flavorId]?.available ?? 0,
-        ),
-  ];
+  return stock == null || cart == null ? const [] : stock.problemsOf(cart);
 });

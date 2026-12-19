@@ -58,90 +58,64 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
     }
   }
 
-  Widget _flavorRow(Product product, Flavor flavor, int available) {
+  Widget _flavorRow(Product product, Flavor flavor, Availability stock) {
     final name = flavorLabel(product.name, flavor.name);
     final qty = _selection.qtyOf(flavor.id);
+    final soldOut = stock.isSoldOut(flavor.id);
+    final outOfStock = qty == 0 && _selection.leftOf(product.id, stock) == 0;
     final canAdd = !_busy &&
         _selection.canAdd(
-            flavorId: flavor.id, productId: product.id, available: available);
-    final left = available - qty;
+            flavorId: flavor.id, productId: product.id, stock: stock);
     void add() => setState(() => _selection = _selection.add(
           flavorId: flavor.id,
           productId: product.id,
           name: name,
-          available: available,
+          stock: stock,
         ));
 
-    return Opacity(
-      opacity: available > 0 || qty > 0 ? 1 : 0.45,
-      child: Row(
-        children: [
-          Expanded(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(flavor.name),
-              subtitle: Text(available <= 0
-                  ? 'Habis'
-                  : 'Sisa ${left < 0 ? 0 : left}'),
-              onTap: canAdd ? add : null,
+    return Row(
+      children: [
+        Expanded(
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Opacity(
+              opacity: soldOut || outOfStock ? 0.45 : 1,
+              child: Text(flavor.name),
             ),
+            subtitle: soldOut ? const Text('Habis hari ini') : null,
+            onTap: canAdd ? add : null,
           ),
-          QtyStepper(
-            name: name,
-            qty: qty,
-            onRemove: _busy || qty == 0
-                ? null
-                : () => setState(
-                    () => _selection = _selection.remove(flavor.id)),
-            onAdd: canAdd ? add : null,
-          ),
-        ],
-      ),
+        ),
+        QtyStepper(
+          name: name,
+          qty: qty,
+          onRemove: _busy || qty == 0
+              ? null
+              : () =>
+                  setState(() => _selection = _selection.remove(flavor.id)),
+          onAdd: canAdd ? add : null,
+        ),
+      ],
     );
+  }
+
+  /// Sisa stok induk jenis ini, sudah dikurangi pilihan di layar ini.
+  String _leftLabel(String productId, Availability stock) {
+    final name = stock.levels[stock.stockItemOf[productId]]?.name ?? '';
+    return 'Sisa stok $name ${_selection.leftOf(productId, stock)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final remaining = ref.watch(remainingStockProvider(widget.line?.id));
+    final stock = ref.watch(availabilityProvider(widget.line?.id));
     final price = formatRupiah(widget.bundle.product.price);
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.bundle.product.name)),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            children: [
-              for (final item in widget.bundle.items) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(item.name, style: theme.textTheme.titleLarge),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '${_selection.countOf(item.productId)} dari ${item.qty}',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: _selection.missingOf(item.productId) == 0
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.error,
-                      ),
-                    ),
-                  ],
-                ),
-                for (final single in widget.menu.singles
-                    .where((s) => s.product.id == item.productId))
-                  for (final flavor in single.flavors)
-                    _flavorRow(
-                        single.product, flavor, remaining[flavor.id] ?? 0),
-              ],
-            ],
-          ),
-        ),
-      ),
+      body: stock == null
+          ? const Center(child: CircularProgressIndicator())
+          : _body(theme, stock),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.all(16),
         child: FilledButton(
@@ -150,6 +124,43 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
           child: Text(widget.line == null
               ? 'Tambah ke pesanan · $price'
               : 'Simpan perubahan'),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(ThemeData theme, Availability stock) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          children: [
+            for (final item in widget.bundle.items) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(item.name, style: theme.textTheme.titleLarge),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '${_selection.countOf(item.productId)} dari ${item.qty}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: _selection.missingOf(item.productId) == 0
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.error,
+                    ),
+                  ),
+                ],
+              ),
+              Text(_leftLabel(item.productId, stock)),
+              for (final single in widget.menu.singles
+                  .where((s) => s.product.id == item.productId))
+                for (final flavor in single.flavors)
+                  _flavorRow(single.product, flavor, stock),
+            ],
+          ],
         ),
       ),
     );

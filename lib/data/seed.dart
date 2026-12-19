@@ -15,6 +15,12 @@ const seedFlavors = <String, List<String>>{
   'Bomboloni Premium': ['Cream cheese', 'Double choco', 'Lotus', 'Pistachio kunafa'],
 };
 
+/// Stok induk dalam urutan tampil, dan jenis satuan yang memakainya.
+const seedStockItems = <String, List<String>>{
+  'Donat': ['Donat Klasik', 'Donat Topping'],
+  'Bomboloni': ['Bomboloni Classic', 'Bomboloni Premium'],
+};
+
 /// Harga satuan (rupiah) dalam urutan tampil.
 const seedSingles = <(String, int)>[
   ('Donat Klasik', 6000),
@@ -45,7 +51,24 @@ Future<void> seedInitialData(AppDatabase db) async {
   final now = nowMs();
   final singleIds = <String, String>{};
 
+  final stockIds = <String, String>{};
+
   await db.transaction(() async {
+    for (final (i, MapEntry(key: name, value: singles))
+        in seedStockItems.entries.indexed) {
+      final id = menuId('stock', name);
+      for (final single in singles) {
+        stockIds[single] = id;
+      }
+      await db.into(db.stockItems).insert(StockItemsCompanion.insert(
+            id: id,
+            name: name,
+            sortOrder: Value(i),
+            createdAt: now,
+            updatedAt: now,
+          ));
+    }
+
     var order = 0;
     for (final (name, price) in seedSingles) {
       final id = menuId('single', name);
@@ -53,6 +76,7 @@ Future<void> seedInitialData(AppDatabase db) async {
       await db.into(db.products).insert(ProductsCompanion.insert(
             id: id,
             kind: 'single',
+            stockItemId: Value(stockIds[name]!),
             name: name,
             price: price,
             sortOrder: Value(order++),

@@ -122,17 +122,17 @@ class ShiftRepository {
     );
   }
 
-  /// Rasa yang sisanya wajib diisi saat menutup shift ini, dalam urutan menu.
+  /// Stok induk yang sisanya wajib diisi saat menutup shift ini.
   /// Tanggalnya mengikuti saat shift dibuka, walau ditutup lewat tengah malam.
-  Future<List<FlavorName>> flavorsToCount(String shiftId) async =>
-      _stock.producedFlavors(
+  Future<List<StockItemName>> stockItemsToCount(String shiftId) async =>
+      _stock.producedItems(
           businessDateOf((await _shiftById(shiftId)).openedAt));
 
   /// Selisih = hitungan kasir - kas yang diharapkan. Kasir hanya bisa menutup
   /// shift miliknya; owner bisa menutup shift siapa saja (misal kasir lupa).
   /// Siapa pun yang menutup, keranjang harus kosong dulu.
   ///
-  /// [leftovers] = sisa per id rasa, tepat untuk rasa dari [flavorsToCount].
+  /// [leftovers] = sisa per id stok induk, tepat untuk [stockItemsToCount].
   Future<Shift> closeShift({
     required User actor,
     required String shiftId,

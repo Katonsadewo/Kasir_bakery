@@ -17,7 +17,7 @@ import 'helpers.dart';
 import 'widget_helpers.dart';
 
 void main() {
-  const stock = {'Klasik Original': 10, 'Topping Oreo': 10};
+  const stock = {'Donat': 20};
 
   /// Sari menjual 2 Klasik Original, tunai Rp 12.000.
   Future<void> sellCash(TestShop shop) => shop.sell(
@@ -51,7 +51,7 @@ void main() {
           shiftId: shift.id,
           countedCash: 112000,
           leftovers:
-              shop.counts({'Klasik Original': 8, 'Topping Oreo': 10}));
+              shop.counts({'Donat': 18}));
       final budi = await shop.addCashier('Budi', '2222');
       await shop.shifts.openShift(user: budi, openingCash: 0);
       shop.now = wib(19, 13, 5);
@@ -144,8 +144,7 @@ void main() {
         find.text('Kembalikan uang tunai ${formatRupiah(12000)} ke pembeli.'),
         findsOneWidget);
     expect(app.container.read(sessionProvider)!.id, app.shop.sari.id);
-    expect((await app.db(() => app.shop.level('Klasik Original'))).available,
-        10);
+    expect((await app.db(() => app.shop.level('Donat'))).available, 20);
 
     await app.tapText('Bagikan ke WhatsApp');
     expect(

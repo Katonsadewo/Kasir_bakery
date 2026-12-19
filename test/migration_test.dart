@@ -1,0 +1,360 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kasir_donat/core/ids.dart';
+import 'package:kasir_donat/data/app_database.dart';
+import 'package:kasir_donat/data/repositories/auth_repository.dart';
+import 'package:kasir_donat/data/repositories/report_repository.dart';
+import 'package:kasir_donat/data/repositories/sales_repository.dart';
+import 'package:kasir_donat/data/repositories/settings_repository.dart';
+import 'package:kasir_donat/data/repositories/stock_repository.dart';
+import 'package:kasir_donat/domain/cart.dart';
+
+import 'helpers.dart';
+
+/// Membuka berkas tanpa migrasi. Berkas baru diisi [sql] dan menjadi versi 1.
+class RawDb extends GeneratedDatabase {
+  RawDb(File file, {this.sql}) : super(NativeDatabase(file));
+
+  final String? sql;
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Iterable<TableInfo> get allTables => const [];
+
+  @override
+  MigrationStrategy get migration =>
+      MigrationStrategy(onCreate: (_) => customStatement(sql!));
+}
+
+/// Aplikasi mati tepat setelah migrasi di-commit, sebelum Drift menulis versi.
+class KilledDb extends AppDatabase {
+  KilledDb(super.e);
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          await super.migration.onUpgrade(m, from, to);
+          throw StateError('mati');
+        },
+      );
+}
+
+void main() {
+  late Directory dir;
+  late File file;
+  final v1Sql = File('test/fixtures/kasir_v1.sql').readAsStringSync();
+  final donat = menuId('stock', 'Donat');
+  final bomboloni = menuId('stock', 'Bomboloni');
+
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+  tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('kasir_migrasi');
+    file = File('${dir.path}/kasir.sqlite');
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  Future<List<Map<String, Object?>>> select(
+          GeneratedDatabase db, String sql) async =>
+      [for (final row in await db.customSelect(sql).get()) row.data];
+
+  /// Semua yang tidak boleh berubah oleh migrasi.
+  Future<Map<String, Object>> contents(GeneratedDatabase db) async => {
+        for (final (table, columns) in [
+          ('sales', '*'),
+          ('sale_items', '*'),
+          (
+            'sale_item_flavors',
+            'id, sale_item_id, flavor_id, flavor_name, qty'
+          ),
+          ('payments', '*'),
+          ('shifts', '*'),
+          ('users', '*'),
+          ('flavors', '*'),
+          ('bundle_items', '*'),
+          ('audit_log', '*'),
+          ('app_settings', '*'),
+          (
+            'products',
+            'id, kind, name, price, photo_path, is_active, sort_order, '
+                'created_at, updated_at'
+          ),
+        ])
+          table: await select(
+              db, 'SELECT rowid AS r, $columns FROM $table ORDER BY rowid'),
+      };
+
+  /// Membuat berkas versi 1 dan mengembalikan isinya.
+  Future<Map<String, Object>> createV1(
+      {String? sql, List<String> changes = const []}) async {
+    final db = RawDb(file, sql: sql ?? v1Sql);
+    for (final change in changes) {
+      await db.customStatement(change);
+    }
+    final before = await contents(db);
+    await db.close();
+    return before;
+  }
+
+  Future<T> withRaw<T>(Future<T> Function(RawDb db) action) async {
+    final db = RawDb(file);
+    final result = await action(db);
+    await db.close();
+    return result;
+  }
+
+  /// Versi berkas dibaca tanpa Drift: RawDb sendiri menulis versinya.
+  int versionOfFile() =>
+      ByteData.sublistView(file.readAsBytesSync(), 60, 64).getUint32(0);
+
+  Future<AppDatabase> migrate() async {
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    await db.customSelect('SELECT 1').get();
+    return db;
+  }
+
+  Future<List<Object>> stockDays(AppDatabase db) async => [
+        for (final d in await (db.select(db.stockDays)
+              ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
+            .get())
+          (
+            d.businessDate,
+            d.stockItemId == donat ? 'Donat' : 'Bomboloni',
+            d.producedQty,
+            d.leftoverQty,
+          ),
+      ];
+
+  const expectedStock = [
+    ('2026-12-18', 'Donat', 20, null),
+    ('2026-12-18', 'Donat', 20, null),
+    ('2026-12-18', 'Donat', 10, null),
+    ('2026-12-18', 'Bomboloni', 10, null),
+    ('2026-12-18', 'Donat', -2, null),
+    ('2026-12-18', 'Bomboloni', 5, null),
+    ('2026-12-19', 'Donat', 10, null),
+    ('2026-12-19', 'Bomboloni', 6, null),
+    // Hitungan ketiga hari itu: 11 + 13 + 8 dan 7 + 4.
+    ('2026-12-18', 'Donat', 0, 32),
+    ('2026-12-18', 'Bomboloni', 0, 11),
+  ];
+
+  Future<void> expectMigrated(AppDatabase db) async {
+    expect(await stockDays(db), unorderedEquals(expectedStock));
+    expect(await select(db, 'PRAGMA foreign_key_check'), isEmpty);
+    expect(await select(db, 'PRAGMA integrity_check'), [
+      {'integrity_check': 'ok'}
+    ]);
+    expect((await select(db, 'PRAGMA foreign_keys')).single.values.single, 1);
+    expect((await select(db, 'PRAGMA user_version')).single.values.single, 2);
+  }
+
+  test('semua transaksi dan data lain tetap sama, stok pindah ke induknya',
+      () async {
+    final before = await createV1();
+    expect(before['sales'], hasLength(6));
+    expect((before['sales']! as List).map((s) => (s as Map)['status']).toSet(),
+        {'completed', 'voided'});
+    expect(versionOfFile(), 1);
+
+    final db = await migrate();
+    expect(await contents(db), before);
+    await expectMigrated(db);
+
+    // Salinan stok induk di setiap baris transaksi.
+    final items = {
+      for (final f in await db.select(db.saleItemFlavors).get())
+        f.flavorName: f.stockItemId,
+    };
+    expect(items, {
+      'Topping Oreo': donat,
+      'Klasik Original': donat,
+      'Topping Keju': donat,
+      'Bomboloni Classic Vanila': bomboloni,
+      'Bomboloni Premium Lotus': bomboloni,
+    });
+  });
+
+  test('produksi dan koreksi mempertahankan id, perangkat, dan waktu',
+      () async {
+    await createV1();
+    const columns = 'rowid AS r, id, business_date, produced_qty, device_id, '
+        'created_at';
+    final (before, lastCount) = await withRaw((db) async => (
+          await select(db,
+              'SELECT $columns FROM stock_days WHERE leftover_qty IS NULL '
+              'ORDER BY rowid'),
+          await select(db,
+              'SELECT DISTINCT device_id, MAX(created_at) AS created_at '
+              'FROM stock_days WHERE leftover_qty IS NOT NULL'),
+        ));
+    final db = await migrate();
+    expect(
+        await select(db,
+            'SELECT $columns FROM stock_days WHERE leftover_qty IS NULL '
+            'ORDER BY rowid'),
+        before);
+    expect(
+        await select(db,
+            'SELECT DISTINCT device_id, created_at FROM stock_days '
+            'WHERE leftover_qty IS NOT NULL'),
+        lastCount);
+  });
+
+  test('skema sama persis dengan instalasi baru', () async {
+    await createV1();
+    final migrated = await migrate();
+    final fresh = AppDatabase(NativeDatabase.memory());
+    addTearDown(fresh.close);
+
+    const schema = 'SELECT type, name, tbl_name, sql FROM sqlite_master '
+        'ORDER BY type, name';
+    expect(await select(migrated, schema), await select(fresh, schema));
+    for (final table in fresh.allTables) {
+      for (final pragma in ['table_info', 'foreign_key_list', 'index_list']) {
+        final sql = 'PRAGMA $pragma(${table.actualTableName})';
+        // Nomor urut indeks mengikuti urutan pembuatan, bukan bagian skema.
+        Future<Set<String>> read(AppDatabase db) async =>
+            {
+              for (final row in await select(db, sql))
+                '${{...row}..remove('seq')}',
+            };
+        expect(await read(migrated), await read(fresh), reason: sql);
+      }
+    }
+    const items = 'SELECT id, name, is_active, sort_order FROM stock_items '
+        'ORDER BY sort_order';
+    expect(await select(migrated, items), await select(fresh, items));
+    const products = 'SELECT id, stock_item_id FROM products ORDER BY rowid';
+    expect(await select(migrated, products), await select(fresh, products));
+  });
+
+  test('id menu acak dari versi paling awal, nama diubah, dan jenis nonaktif',
+      () async {
+    // Id menu awal adalah UUID v5; diganti acak di seluruh isi berkas.
+    final ids = <String, String>{};
+    final random = v1Sql.replaceAllMapped(
+        RegExp('[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}'),
+        (m) => ids[m[0]!] ??= newId());
+    expect(ids, hasLength(4 + 12 + 21));
+    final before = await createV1(sql: random, changes: [
+      "UPDATE products SET is_active = 0 WHERE name = 'Bomboloni Premium'",
+      "UPDATE products SET name = 'Spesial' WHERE name = 'Donat Klasik'",
+    ]);
+
+    final db = await migrate();
+    expect(await contents(db), before);
+    await expectMigrated(db);
+    expect({
+      for (final p in await db.select(db.products).get())
+        if (p.kind == 'single') p.name: p.stockItemId,
+    }, {
+      'Spesial': donat,
+      'Donat Topping': donat,
+      'Bomboloni Classic': bomboloni,
+      'Bomboloni Premium': bomboloni,
+    });
+  });
+
+  test('database versi 1 tanpa transaksi dan tanpa stok', () async {
+    await createV1(changes: [
+      for (final table in [
+        'payments',
+        'sale_item_flavors',
+        'sale_items',
+        'sales',
+        'stock_days',
+      ])
+        'DELETE FROM $table',
+    ]);
+    final db = await migrate();
+    expect(await stockDays(db), isEmpty);
+    expect(await select(db, 'PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('gagal di tengah: berkas tetap versi 1 utuh dan bisa diulang', () async {
+    final before = await createV1(
+        // Nama yang dipakai langkah terakhir migrasi.
+        changes: ['CREATE TABLE flavor_marks (x)']);
+    final failed = AppDatabase(NativeDatabase(file));
+    await expectLater(failed.customSelect('SELECT 1').get(), throwsA(anything));
+    await failed.close();
+    expect(versionOfFile(), 1);
+
+    await withRaw((db) async {
+      expect(await contents(db), before);
+      expect(await select(db, 'SELECT COUNT(*) AS n FROM stock_days'), [
+        {'n': 22}
+      ]);
+      await db.customStatement('DROP TABLE flavor_marks');
+    });
+    final db = await migrate();
+    expect(await contents(db), before);
+    await expectMigrated(db);
+  });
+
+  test('mati setelah commit sebelum versi ditulis: tidak migrasi dua kali',
+      () async {
+    final before = await createV1();
+    final killed = KilledDb(NativeDatabase(file));
+    await expectLater(killed.customSelect('SELECT 1').get(), throwsA(anything));
+    await killed.close();
+    expect(versionOfFile(), 2);
+
+    final db = await migrate();
+    expect(await contents(db), before);
+    await expectMigrated(db);
+  });
+
+  test('setelah migrasi: laporan, draf lama, dan penjualan berjalan', () async {
+    await createV1();
+    final db = await migrate();
+    final now = wib(19, 12);
+    final auth = AuthRepository(db, clock: () => now);
+    final stock = StockRepository(db, clock: () => now);
+    final owner =
+        await auth.requireOwner((await db.select(db.users).get()).first.id);
+    final reports = ReportRepository(db, clock: () => now);
+
+    final day18 =
+        await reports.daily(actor: owner, businessDate: '2026-12-18');
+    // 27.000 + 44.000 + 52.000, tanpa yang divoid.
+    expect((day18.total, day18.saleCount, day18.voidedCount), (123000, 3, 1));
+    expect(
+        day18.stock.map((s) => (
+              s.name,
+              s.level.produced,
+              s.level.sold,
+              s.level.available,
+              s.counted,
+              s.difference
+            )),
+        [
+          ('Donat', 48, 14, 34, 32, -2),
+          ('Bomboloni', 15, 3, 12, 11, -1),
+        ]);
+
+    final draft = (await SettingsRepository(db).cartDraft())!;
+    expect((draft.pieces, draft.total, draft.note), (5, 43000, 'Kak Ayu'));
+    final shift = await (db.select(db.shifts)
+          ..where((t) => t.status.equals('open')))
+        .getSingle();
+    final cashier = await auth.requireActive(shift.userId);
+    expect((await stock.levels('2026-12-19'))[donat]!.available, 8);
+    await SalesRepository(db, clock: () => now).checkout(
+        cashier: cashier, cart: draft, payment: const PaymentInput.qris());
+    expect((await stock.levels('2026-12-19'))[donat]!.available, 3);
+    await stock.setFlavorSoldOut(
+        actor: cashier,
+        flavorId: draft.lines.first.flavors.single.flavorId,
+        soldOut: true);
+    expect(await stock.soldOut('2026-12-19'), hasLength(1));
+  });
+}

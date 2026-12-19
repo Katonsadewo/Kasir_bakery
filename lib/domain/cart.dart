@@ -1,6 +1,8 @@
 // Aturan keranjang dan hitungan uang. Murni Dart supaya mudah dites.
 import 'dart:convert';
 
+import 'availability.dart';
+
 /// "Donat Topping" -> "Topping"; nama lain tidak berubah.
 String shortProductName(String name) =>
     name.startsWith('Donat ') ? name.substring('Donat '.length) : name;
@@ -158,6 +160,22 @@ class Cart {
     return sum;
   }
 
+  /// Jumlah pcs per stok induk, satuan dan isi paket. [stockItemOf] = id jenis
+  /// satuan -> id stok induknya.
+  Map<String, int> stockTotals(Map<String, String> stockItemOf,
+      {String? exceptLineId}) {
+    final totals = <String, int>{};
+    for (final line in lines) {
+      if (line.id == exceptLineId) continue;
+      for (final f in line.flavors) {
+        if (stockItemOf[f.productId] case final id?) {
+          totals[id] = (totals[id] ?? 0) + f.qty;
+        }
+      }
+    }
+    return totals;
+  }
+
   /// Jumlah pcs per rasa di seluruh keranjang.
   Map<String, int> get flavorTotals {
     final totals = <String, int>{};
@@ -231,23 +249,34 @@ class BundleSelection {
   int missingOf(String productId) =>
       (needs[productId] ?? 0) - countOf(productId);
 
-  /// [available] = sisa stok rasa ini di luar paket yang sedang dipilih.
+  /// Sisa stok induk jenis ini setelah dikurangi semua pilihan di paket ini
+  /// yang memakai induk yang sama (Klasik dan Topping berbagi Donat). [stock]
+  /// tidak boleh sudah menghitung paket ini; lihat availabilityProvider.
+  int leftOf(String productId, Availability stock) {
+    final item = stock.stockItemOf[productId];
+    final left = stock.leftFor(productId) -
+        _sum((f) => stock.stockItemOf[f.productId] == item);
+    return left < 0 ? 0 : left;
+  }
+
+  /// Rasa yang ditandai habis tidak bisa ditambah, tapi bisa dikurangi.
   bool canAdd({
     required String flavorId,
     required String productId,
-    required int available,
+    required Availability stock,
   }) =>
-      missingOf(productId) > 0 && qtyOf(flavorId) < available;
+      missingOf(productId) > 0 &&
+      !stock.isSoldOut(flavorId) &&
+      leftOf(productId, stock) > 0;
 
   /// Menambah 1 pcs. Tidak berubah bila [canAdd] salah.
   BundleSelection add({
     required String flavorId,
     required String productId,
     required String name,
-    required int available,
+    required Availability stock,
   }) {
-    if (!canAdd(
-        flavorId: flavorId, productId: productId, available: available)) {
+    if (!canAdd(flavorId: flavorId, productId: productId, stock: stock)) {
       return this;
     }
     final qty = qtyOf(flavorId);

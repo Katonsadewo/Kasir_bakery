@@ -1,25 +1,41 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Meminta jumlah pcs, paling banyak [max]. Null bila dibatalkan.
+/// Meminta jumlah pcs, paling banyak [max]. Null bila dibatalkan atau bila
+/// tombol [otherAction] yang ditekan.
 Future<int?> askQty(
   BuildContext context, {
   required String title,
   required int initial,
   required int max,
+  required String otherAction,
+  required VoidCallback onOtherAction,
 }) =>
     showDialog<int>(
       context: context,
-      builder: (_) => _QtyDialog(title: title, initial: initial, max: max),
+      builder: (_) => _QtyDialog(
+        title: title,
+        initial: initial,
+        max: max,
+        otherAction: otherAction,
+        onOtherAction: onOtherAction,
+      ),
     );
 
 class _QtyDialog extends StatefulWidget {
-  const _QtyDialog(
-      {required this.title, required this.initial, required this.max});
+  const _QtyDialog({
+    required this.title,
+    required this.initial,
+    required this.max,
+    required this.otherAction,
+    required this.onOtherAction,
+  });
 
   final String title;
   final int initial;
   final int max;
+  final String otherAction;
+  final VoidCallback onOtherAction;
 
   @override
   State<_QtyDialog> createState() => _QtyDialogState();
@@ -54,25 +70,40 @@ class _QtyDialogState extends State<_QtyDialog> {
     return AlertDialog(
       scrollable: true,
       title: Text(widget.title),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(4),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            style: const TextStyle(fontSize: 24),
+            decoration: InputDecoration(
+              labelText: 'Jumlah (pcs)',
+              helperText: 'Paling banyak ${widget.max}. Isi 0 untuk menghapus.',
+              helperMaxLines: 3,
+              errorText: _tooMany ? 'Tidak bisa lebih dari ${widget.max}.' : null,
+              errorMaxLines: 3,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              widget.onOtherAction();
+            },
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: Text(widget.otherAction),
+          ),
         ],
-        style: const TextStyle(fontSize: 24),
-        decoration: InputDecoration(
-          labelText: 'Jumlah (pcs)',
-          helperText: 'Paling banyak ${widget.max}. Isi 0 untuk menghapus.',
-          helperMaxLines: 3,
-          errorText: _tooMany ? 'Stok hanya cukup untuk ${widget.max}.' : null,
-          errorMaxLines: 3,
-          border: const OutlineInputBorder(),
-        ),
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _save(),
       ),
       actions: [
         TextButton(
