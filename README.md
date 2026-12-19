@@ -10,7 +10,7 @@ flutter create . --platforms=android --project-name kasir_donat --org id.kasirdo
 
 # 2) pasang dependensi dan hasilkan kode Drift
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 
 # 3) tes dan jalankan
 flutter test
@@ -24,4 +24,5 @@ Kalau perintah itu menulis ulang `test/widget_test.dart`, hapus file itu (tidak 
 
 - `lib/core` – format Rupiah, waktu WIB, UUID
 - `lib/data` – skema Drift (`tables.dart`), database, data awal (`seed.dart`), provider
-- `lib/features` – layar (saat ini pratinjau menu)
+- `lib/data/repositories` – aturan login PIN dan shift
+- `lib/features` – layar: login, beranda, shift, pengguna, pratinjau menu

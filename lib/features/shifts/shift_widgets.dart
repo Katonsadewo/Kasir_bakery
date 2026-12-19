@@ -1,0 +1,39 @@
+import 'package:flutter/material.dart';
+
+import '../../core/format.dart';
+
+/// Satu baris "label ........ nilai".
+class AmountRow extends StatelessWidget {
+  const AmountRow(this.label, this.value, {super.key, this.bold = false, this.color});
+
+  final String label;
+  final String value;
+  final bool bold;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontWeight: bold ? FontWeight.bold : null,
+      color: color,
+      fontSize: 16,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          const SizedBox(width: 12),
+          Text(value, style: style),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Pas", "Kurang Rp 5.000", atau "Lebih Rp 5.000".
+String differenceLabel(int difference) {
+  if (difference == 0) return 'Pas';
+  final amount = formatRupiah(difference.abs());
+  return difference < 0 ? 'Kurang $amount' : 'Lebih $amount';
+}

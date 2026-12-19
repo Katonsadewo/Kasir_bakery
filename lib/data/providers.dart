@@ -2,12 +2,44 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_database.dart';
+import 'repositories/auth_repository.dart';
+import 'repositories/shift_repository.dart';
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase(openAppConnection());
   ref.onDispose(db.close);
   return db;
 });
+
+final authRepositoryProvider =
+    Provider<AuthRepository>((ref) => AuthRepository(ref.watch(databaseProvider)));
+
+final shiftRepositoryProvider =
+    Provider<ShiftRepository>((ref) => ShiftRepository(ref.watch(databaseProvider)));
+
+/// Semua pengguna, termasuk yang nonaktif.
+final usersProvider =
+    StreamProvider<List<User>>((ref) => ref.watch(authRepositoryProvider).watchUsers());
+
+final openShiftProvider = StreamProvider<ShiftWithUser?>(
+    (ref) => ref.watch(shiftRepositoryProvider).watchOpenShift());
+
+final shiftHistoryProvider = StreamProvider.autoDispose<List<ShiftWithUser>>((ref) {
+  final user = ref.watch(sessionProvider);
+  if (user == null) return Stream.value(const []);
+  return ref.watch(shiftRepositoryProvider).watchHistory(user);
+});
+
+/// Pengguna yang sedang login; null berarti aplikasi terkunci.
+final sessionProvider = NotifierProvider<SessionNotifier, User?>(SessionNotifier.new);
+
+class SessionNotifier extends Notifier<User?> {
+  @override
+  User? build() => null;
+
+  void start(User user) => state = user;
+  void lock() => state = null;
+}
 
 /// Satu jenis satuan beserta rasanya.
 class SingleWithFlavors {

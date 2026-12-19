@@ -3,7 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-import 'features/menu/menu_preview_screen.dart';
+import 'features/auth/auth_gate.dart';
+import 'features/auth/auto_lock.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,8 @@ class KasirDonatApp extends StatelessWidget {
         colorSchemeSeed: const Color(0xFFE8833A),
         useMaterial3: true,
       ),
-      home: const MenuPreviewScreen(),
+      builder: (context, child) => AutoLock(child: child!),
+      home: const AuthGate(),
     );
   }
 }
