@@ -9,7 +9,7 @@ import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/info_card.dart';
 import '../../data/providers.dart';
-import '../cashier/cart_actions.dart';
+import '../../domain/cart.dart';
 
 enum _Mode { production, correction }
 
@@ -85,14 +85,21 @@ class _StockScreenState extends ConsumerState<StockScreen> {
   }
 
   /// Langsung tersimpan, terpisah dari isian produksi.
-  Future<void> _mark(String flavorId, bool soldOut) async {
+  Future<void> _mark(String flavorId, String name, bool soldOut) async {
     final actor = ref.read(sessionProvider);
     if (actor == null || !_marking.add(flavorId)) return;
-    await showErrors(
-        context,
-        ref.read(stockRepositoryProvider).setFlavorSoldOut(
-            actor: actor, flavorId: flavorId, soldOut: soldOut));
+    String message;
+    try {
+      await ref.read(stockRepositoryProvider).setFlavorSoldOut(
+          actor: actor, flavorId: flavorId, soldOut: soldOut);
+      message = soldOut
+          ? 'Tersimpan: $name habis hari ini.'
+          : 'Tersimpan: $name tersedia lagi.';
+    } catch (e) {
+      message = messageOf(e);
+    }
     _marking.remove(flavorId);
+    if (mounted && isCurrentScreen(context)) showMessage(context, message);
   }
 
   Future<void> _confirmLeave() async {
@@ -129,12 +136,19 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                     ? const CircularProgressIndicator()
                     : Text(messageOf(error)))
             : _body(menu, levels, soldOut),
-        bottomNavigationBar: BottomAction(
-          label: _mode == _Mode.correction
-              ? 'Simpan koreksi'
-              : 'Simpan produksi',
-          onPressed: _busy || _filled(_mode).isEmpty ? null : _save,
-        ),
+        // Tanpa isian tidak ada yang perlu disimpan: tanda habis sudah
+        // tersimpan. Tombol mati di sini dikira tandanya belum tersimpan.
+        bottomNavigationBar: unsaved || _busy
+            ? BottomAction(
+                label: _mode == _Mode.correction
+                    ? 'Simpan koreksi'
+                    : 'Simpan produksi',
+                onPressed: _busy || _filled(_mode).isEmpty ? null : _save,
+              )
+            : BottomAction(
+                label: 'Selesai',
+                onPressed: () => popIfCurrent(context),
+              ),
       ),
     );
   }
@@ -206,7 +220,10 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                   key: ValueKey(flavor.id),
                   name: flavor.name,
                   soldOut: soldOut.contains(flavor.id),
-                  onChanged: (value) => _mark(flavor.id, value),
+                  onChanged: (value) => _mark(
+                      flavor.id,
+                      flavorLabel(single.product.name, flavor.name),
+                      value),
                 ),
             ],
           ],

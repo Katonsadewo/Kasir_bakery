@@ -23,7 +23,8 @@ void main() {
     final app = await AppTester.start(tester,
         stock: {'Donat': 3}, size: tablet);
     await app.tapText('Stok hari ini');
-    expect(isEnabled(tester, 'Simpan produksi'), isFalse);
+    expect(find.text('Simpan produksi'), findsNothing);
+    expect(isEnabled(tester, 'Selesai'), isTrue);
 
     await app.type(inputOf('Bomboloni'), '12');
     // Stok berubah selagi mengisi: isian tetap ada.
@@ -39,7 +40,7 @@ void main() {
     await app.tapText('Tambah produksi');
     await app.tapText('Simpan produksi');
     expect(find.text('Produksi 12 · Terjual 0 · Sisa 12'), findsOneWidget);
-    expect(isEnabled(tester, 'Simpan produksi'), isFalse);
+    expect(isEnabled(tester, 'Selesai'), isTrue);
 
     await app.tapText('Koreksi');
     await app.type(inputOf('Bomboloni'), '13');
@@ -221,6 +222,23 @@ void main() {
     expect(isMarked(tester, 'Oreo'), isFalse);
     await app.tapText('Simpan produksi');
     expect(find.text('Produksi 15 · Terjual 0 · Sisa 15'), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('stok: hanya mengubah tanda habis, lalu Selesai',
+      (tester) async {
+    final app = await AppTester.start(tester,
+        stock: {'Donat': 3}, size: const Size(1280, 4000));
+    await app.tapText('Stok hari ini');
+    await app.tap(mark('Oreo', 'Habis'));
+    expect(find.text('Tersimpan: Topping Oreo habis hari ini.'),
+        findsOneWidget);
+    expect(isEnabled(tester, 'Selesai'), isTrue);
+    await app.tapText('Selesai');
+    expect(find.byType(StockScreen), findsNothing);
+
+    await app.tapText('Stok hari ini');
+    expect(isMarked(tester, 'Oreo'), isTrue);
     await app.close();
   });
 
