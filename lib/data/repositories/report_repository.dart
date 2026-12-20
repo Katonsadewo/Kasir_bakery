@@ -75,49 +75,82 @@ class DayReport {
   final int total;
 }
 
-/// Satu stok induk pada satu tanggal bisnis.
+/// Satu stok pada satu tanggal bisnis.
 class StockReport {
   const StockReport({
     required this.businessDate,
     required this.level,
     required this.counted,
+    required this.hasAdjustment,
+    required this.carries,
   });
 
   final String businessDate;
 
-  /// Nama, produksi, terjual, dan sisa menurut aplikasi.
+  /// Nama, produksi, terjual, dan dibuang pada tanggal ini.
   final StockLevel level;
 
-  /// Sisa yang dihitung kasir (entri terbaru); null bila belum dihitung.
+  /// Sisa yang dihitung kasir (hitungan terakhir hari itu); null bila belum
+  /// dihitung.
   final int? counted;
+
+  /// Hitungannya sudah menyesuaikan stok. Hitungan dari sebelum stok terbawa
+  /// hanya catatan.
+  final bool hasAdjustment;
+
+  /// Salah bila tanggalnya dari sebelum stok terbawa, saat stok masih mulai
+  /// dari 0 tiap hari.
+  final bool carries;
 
   String get stockItemId => level.stockItemId;
   String get name => level.name;
 
-  /// Sisa dihitung - sisa menurut aplikasi; null bila belum dihitung.
-  int? get difference =>
-      counted == null ? null : counted! - level.available;
+  /// Sisa kemarin, selalu sama dengan [closing] hari sebelumnya. Null bila tidak
+  /// [carries].
+  int? get opening => carries ? level.carried : null;
+
+  /// Sisa menurut aplikasi, sebelum disesuaikan dengan hitungan.
+  int get expected => level.expected;
+
+  /// Jumlah selisih semua hitungan hari itu; null bila belum dihitung.
+  int? get difference {
+    if (hasAdjustment) return level.adjusted;
+    return counted == null ? null : counted! - expected;
+  }
+
+  /// Sisa akhir hari = sisa menurut aplikasi + penyesuaian. Bisa beda dengan
+  /// [counted] bila stok masih bergerak setelah hitungan terakhir. Null bila
+  /// tidak [carries].
+  int? get closing => carries ? level.available : null;
 }
 
-/// Jumlah satu stok induk dalam satu periode.
+/// Satu stok dalam satu periode.
 class StockTotal {
   const StockTotal({
-    required this.level,
-    required this.days,
-    required this.countedDays,
-    required this.counted,
+    required this.stockItemId,
+    required this.name,
+    required this.opening,
+    required this.produced,
+    required this.sold,
+    required this.discarded,
     required this.difference,
+    required this.closing,
   });
 
-  /// Jumlah produksi, terjual, dan sisa semua tanggal.
-  final StockLevel level;
+  final String stockItemId;
+  final String name;
 
-  /// Banyaknya tanggal yang ada catatan stoknya, dan yang sisanya dihitung.
-  final int days;
-  final int countedDays;
+  /// Sisa di awal hari pertama dan akhir hari terakhir. Null bila harinya dari
+  /// sebelum stok terbawa.
+  final int? opening;
+  final int? closing;
 
-  /// Hanya dari tanggal yang sisanya dihitung; null bila tidak ada.
-  final int? counted;
+  /// Jumlah semua tanggal.
+  final int produced;
+  final int sold;
+  final int discarded;
+
+  /// Null bila tidak pernah dihitung dalam periode ini.
   final int? difference;
 }
 
@@ -164,10 +197,11 @@ class PeriodReport {
   /// Terbaru lebih dulu.
   final List<SaleSummary> voided;
 
-  /// Stok induk yang diproduksi, terjual, atau dihitung, per tanggal.
+  /// Per tanggal: stok yang bersisa dari kemarin atau bergerak hari itu. Tanggal
+  /// yang belum tiba tidak ikut.
   final List<StockReport> stock;
 
-  /// [stock] dijumlahkan per stok induk untuk seluruh periode.
+  /// [stock] diringkas per stok untuk seluruh periode.
   final List<StockTotal> stockTotals;
 
   /// Semua transaksi beserta isinya, termasuk yang divoid; terlama lebih dulu.
@@ -182,6 +216,9 @@ class PeriodReport {
 
   /// Masih ada shift terbuka untuk periode ini, jadi sisa belum final.
   bool get hasOpenShift => shifts.any((s) => s.shift.status == 'open');
+
+  /// Ada tanggal dari sebelum stok terbawa; sisa awal dan akhirnya kosong.
+  bool get hasOldStockDays => stock.any((s) => !s.carries);
 
   int get voidedCount => voided.length;
   int get voidedTotal => voided.fold(0, (sum, s) => sum + s.sale.total);
@@ -407,7 +444,7 @@ class ReportRepository {
   }
 
   Future<List<StockReport>> _stockOf(ReportPeriod period) async {
-    final levels = await _stock.levelsBetween(period.from, period.to);
+    final moves = await _stock.movesBetween(period.from, period.to);
     final counts = await (_db.select(_db.stockDays)
           ..where((t) =>
               t.businessDate.isBetweenValues(period.from, period.to) &
@@ -421,44 +458,82 @@ class ReportRepository {
     final counted = {
       for (final c in counts) (c.businessDate, c.stockItemId): c.leftoverQty!,
     };
-    return [
-      for (final date in levels.keys)
-        for (final level in levels[date]!.values)
-          if (level.produced != 0 ||
-              level.sold != 0 ||
-              counted.containsKey((date, level.stockItemId)))
-            StockReport(
-              businessDate: date,
-              level: level,
-              counted: counted[(date, level.stockItemId)],
-            ),
-    ];
+    final today = businessDateOf(_now());
+    final items = (await _stock.levels(today)).values;
+    final carryFrom = {
+      for (final i in await _db.select(_db.stockItems).get()) i.id: i.carryFrom,
+    };
+    // Sisa yang berjalan dari hari ke hari.
+    final left = await _stock.openingOf(period.from);
+
+    final result = <StockReport>[];
+    for (final date in period.dates) {
+      for (final item in items) {
+        final id = item.stockItemId;
+        final from = carryFrom[id];
+        final carries = from == null || date.compareTo(from) >= 0;
+        final move = moves[date]?[id];
+        final level = StockLevel(
+          stockItemId: id,
+          name: item.name,
+          carried: carries ? left[id]! : 0,
+          produced: move?.produced ?? 0,
+          sold: move?.sold ?? 0,
+          discarded: move?.discarded ?? 0,
+          adjusted: move?.adjusted ?? 0,
+          flavorId: item.flavorId,
+          categoryId: item.categoryId,
+          categoryName: item.categoryName,
+        );
+        if (carries) left[id] = level.available;
+
+        final count = counted[(date, id)];
+        if (level.produced != 0 ||
+            level.sold != 0 ||
+            level.discarded != 0 ||
+            count != null ||
+            (level.carried != 0 && date.compareTo(today) <= 0)) {
+          result.add(StockReport(
+            businessDate: date,
+            level: level,
+            counted: count,
+            hasAdjustment: move?.adjusted != null,
+            carries: carries,
+          ));
+        }
+      }
+    }
+    return result;
   }
 
   Future<List<StockTotal>> _stockTotals(
       ReportPeriod period, List<StockReport> stock) async {
     int sum(Iterable<int> values) => values.fold(0, (a, b) => a + b);
-    final result = <StockTotal>[];
-    // Semua stok induk, dalam urutan tampil.
-    for (final item in (await _stock.levels(period.from)).values) {
-      final rows = stock.where((r) => r.stockItemId == item.stockItemId);
-      if (rows.isEmpty) continue;
-      final counted = rows.where((r) => r.counted != null);
-      result.add(StockTotal(
-        level: StockLevel(
-          stockItemId: item.stockItemId,
-          name: item.name,
-          produced: sum(rows.map((r) => r.level.produced)),
-          sold: sum(rows.map((r) => r.level.sold)),
-        ),
-        days: rows.length,
-        countedDays: counted.length,
-        counted: counted.isEmpty ? null : sum(counted.map((r) => r.counted!)),
-        difference:
-            counted.isEmpty ? null : sum(counted.map((r) => r.difference!)),
-      ));
+    final byItem = <String, List<StockReport>>{};
+    for (final row in stock) {
+      (byItem[row.stockItemId] ??= []).add(row);
     }
-    return result;
+    return [
+      for (final id in (await _stock.levels(period.to)).keys)
+        if (byItem[id] case final rows?)
+          StockTotal(
+            stockItemId: id,
+            name: rows.first.name,
+            // Stok tanpa baris di hari pertama memang mulai dari 0.
+            opening: rows.first.carries
+                ? (rows.first.businessDate == period.from
+                    ? rows.first.opening
+                    : 0)
+                : null,
+            closing: rows.last.closing,
+            produced: sum(rows.map((r) => r.level.produced)),
+            sold: sum(rows.map((r) => r.level.sold)),
+            discarded: sum(rows.map((r) => r.level.discarded)),
+            difference: rows.any((r) => r.difference != null)
+                ? sum(rows.map((r) => r.difference ?? 0))
+                : null,
+          ),
+    ];
   }
 
   Future<List<ShiftWithUser>> _shifts(

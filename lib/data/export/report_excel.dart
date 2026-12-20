@@ -190,22 +190,28 @@ void _shiftsSheet(Excel excel, PeriodReport report) {
 void _stockSheet(Excel excel, PeriodReport report) {
   final sheet = _Sheet(excel, 'Stok', const {
     'Tanggal': 12,
-    'Stok induk': 18,
+    'Stok': 28,
+    'Sisa kemarin': 14,
     'Produksi': 11,
     'Terjual': 11,
+    'Dibuang': 11,
     'Sisa menurut aplikasi': 22,
     'Sisa dihitung': 15,
     'Selisih': 11,
+    'Sisa akhir': 12,
   });
   for (final stock in report.stock) {
     sheet.add([
       _date(stock.businessDate),
       _text(stock.name),
+      _number(stock.opening),
       _number(stock.level.produced),
       _number(stock.level.sold),
-      _number(stock.level.available),
+      _number(stock.level.discarded),
+      _number(stock.expected),
       _number(stock.counted),
       _number(stock.difference),
+      _number(stock.closing),
     ]);
   }
 }

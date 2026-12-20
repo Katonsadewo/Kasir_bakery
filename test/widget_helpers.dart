@@ -92,6 +92,17 @@ class AppTester {
     await settle();
   }
 
+  /// Menggulir daftar sampai [finder] ada di layar.
+  Future<void> reveal(Finder finder) async {
+    await tester.scrollUntilVisible(finder, 150,
+        scrollable: find
+            .descendant(
+                of: find.byType(ListView).last,
+                matching: find.byType(Scrollable))
+            .first);
+    await settle();
+  }
+
   Future<void> tapText(String text) => tap(find.text(text));
 
   Future<void> longPress(Finder finder) async {

@@ -60,7 +60,8 @@ class _RenameScreenState extends State<RenameScreen> {
           if (isPaired)
             'Nama kategori dan sub kategorinya sama, jadi keduanya ikut '
                 'berubah.',
-          if (isCategory && category.stockItemId != null)
+          // Stok menu lain bernama sama dengan label rasanya.
+          if (isCategory || category.stockItemId == null)
             'Nama stoknya ikut berubah.',
           'Nama paket tidak ikut berubah.',
           'Struk dan laporan lama tetap memakai nama lama.',

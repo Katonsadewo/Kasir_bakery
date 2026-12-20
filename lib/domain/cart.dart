@@ -152,15 +152,15 @@ class Cart {
     return sum;
   }
 
-  /// Jumlah pcs per [stockPoolOf], satuan dan isi paket. [stockItemOf]: lihat
+  /// Jumlah pcs per id stok, satuan dan isi paket. [stockItemOf]: lihat
   /// [Availability.stockItemOf].
-  Map<String, int> stockTotals(Map<String, String?> stockItemOf,
+  Map<String, int> stockTotals(Map<String, String> stockItemOf,
       {String? exceptLineId}) {
     final totals = <String, int>{};
     for (final line in lines) {
       if (line.id == exceptLineId) continue;
       for (final f in line.flavors) {
-        if (stockPoolOf(stockItemOf, f.productId) case final id?) {
+        if (stockItemOf[f.flavorId] case final id?) {
           totals[id] = (totals[id] ?? 0) + f.qty;
         }
       }
@@ -241,13 +241,13 @@ class BundleSelection {
   int missingOf(String productId) =>
       (needs[productId] ?? 0) - countOf(productId);
 
-  /// Sisa stok induk jenis ini setelah dikurangi semua pilihan di paket ini
-  /// yang memakai induk yang sama (Klasik dan Topping berbagi Donat). [stock]
-  /// tidak boleh sudah menghitung paket ini; lihat availabilityProvider.
-  int leftOf(String productId, Availability stock) {
-    final pool = stock.poolOf(productId);
-    final left = stock.leftFor(productId) -
-        _sum((f) => stock.poolOf(f.productId) == pool);
+  /// Sisa stok rasa ini setelah dikurangi semua pilihan di paket ini yang
+  /// memakai stok yang sama (Klasik dan Topping berbagi Donat). [stock] tidak
+  /// boleh sudah menghitung paket ini; lihat availabilityProvider.
+  int leftOf(String flavorId, Availability stock) {
+    final id = stock.stockItemOf[flavorId];
+    final left = stock.leftFor(flavorId) -
+        _sum((f) => stock.stockItemOf[f.flavorId] == id);
     return left < 0 ? 0 : left;
   }
 
@@ -259,7 +259,7 @@ class BundleSelection {
   }) =>
       missingOf(productId) > 0 &&
       !stock.isSoldOut(flavorId) &&
-      leftOf(productId, stock) > 0;
+      leftOf(flavorId, stock) > 0;
 
   /// Menambah 1 pcs. Tidak berubah bila [canAdd] salah.
   BundleSelection add({

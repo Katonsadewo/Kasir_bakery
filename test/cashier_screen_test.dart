@@ -220,24 +220,47 @@ void main() {
           (tab as Tab).text,
       ];
 
-  testWidgets('menu tanpa hitungan stok: tab sendiri, tanpa teks stok',
+  testWidgets('menu lain: tab sendiri, stok per rasa di kotaknya',
       (tester) async {
     final app = await AppTester.start(tester,
-        size: tablet, arrange: (shop) => shop.addSaltbread());
+        stock: {'Donat': 5}, size: tablet, arrange: (shop) async {
+      await shop.addSaltbread(stock: 2);
+      await shop.menu.addFlavor(
+          actor: shop.owner,
+          subcategoryId: shop.products['Saltbread']!.id,
+          name: 'Keju',
+          price: 16000,
+          color: 0xFFF2B93B);
+      await shop.readMenu();
+      await shop.produce({'Saltbread Keju': 4});
+    });
     await app.openCashier();
     expect(tabsOf(tester),
         ['Klasik', 'Topping', 'Bomboloni', 'Saltbread', 'Paket']);
+    // Rasa Donat tanpa angka: sisanya di bar atas.
+    expect(
+        find.descendant(
+            of: tile('Klasik Original'),
+            matching: find.textContaining('Sisa')),
+        findsNothing);
     await app.openTab('Saltbread');
     // Nama jenis sama dengan tabnya, jadi tidak diulang sebagai judul.
     expect(find.text('Saltbread'), findsOneWidget);
-    expect(
-        find.descendant(
-            of: tile('Saltbread Original'),
-            matching: find.textContaining('tok')),
-        findsNothing);
     expect(find.textContaining('Sisa Saltbread'), findsNothing);
+    expect(inTile('Saltbread Original', 'Sisa 2'), findsOneWidget);
+
     await app.tap(tile('Saltbread Original'));
-    expect(isEnabled(tester, pay(15000)), isTrue);
+    expect(inTile('Saltbread Original', 'Sisa 1'), findsOneWidget);
+    await app.tap(tile('Saltbread Original'));
+    expect(inTile('Saltbread Original', 'Semua sudah di pesanan'),
+        findsOneWidget);
+    expect(inkOf(tester, 'Saltbread Original').onTap, isNull);
+    expect(tooltipEnabled(tester, 'Tambah Saltbread Original'), isFalse);
+    // Rasa lain dan stok induk tidak terpengaruh.
+    expect(inTile('Saltbread Keju', 'Sisa 4'), findsOneWidget);
+    expect(inkOf(tester, 'Saltbread Keju').onTap, isNotNull);
+    expect(find.text('Sisa Donat 5'), findsOneWidget);
+    expect(isEnabled(tester, pay(30000)), isTrue);
     await app.close();
   });
 
@@ -403,7 +426,8 @@ void main() {
     expect(find.textContaining('sudah pindah ke'), findsOneWidget);
     await app.tapText('Perbarui pesanan');
     expect(find.text('Bomboloni Classic Oreo'), findsOneWidget);
-    expect(find.text('Sisa Bomboloni 8'), findsOneWidget);
+    // Satuan dan isi paketnya sama-sama Oreo, yang kini memakai stok ini.
+    expect(find.text('Sisa Bomboloni 7'), findsOneWidget);
     // Yang tersisa hanya bisa diperbaiki di paketnya.
     expect(find.text('Perbarui pesanan'), findsNothing);
     expect(find.textContaining('Ganti rasanya'), findsOneWidget);
@@ -646,7 +670,8 @@ void main() {
           // Setelah draf di bawah, Donat habis dan Bomboloni tersisa.
           stock: {'Donat': 5, 'Bomboloni': 9},
           size: size,
-          textScale: 2);
+          textScale: 2,
+          arrange: (shop) => shop.addSaltbread(stock: 120));
       await app.db(() => app.shop.settings.saveCartDraft(app.shop.cart([
             app.shop.single('Klasik Original', 2),
             app.shop.bundle('Paket Topping + Bomboloni Premium', {
@@ -667,7 +692,7 @@ void main() {
       await app.tapText('Batal');
       await app.db(() => app.shop.markSoldOut('Klasik Gula halus'));
       await app.settle();
-      for (final tab in ['Topping', 'Bomboloni', 'Paket']) {
+      for (final tab in ['Topping', 'Bomboloni', 'Saltbread', 'Paket']) {
         await app.openTab(tab);
       }
       if (size != tablet) await app.tapText('Lihat pesanan');

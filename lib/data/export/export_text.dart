@@ -18,6 +18,9 @@ List<String> reportNotes(PeriodReport report) => [
       'Transaksi yang dibatalkan tidak masuk total.',
       if (report.hasOpenShift)
         'Masih ada shift terbuka, jadi angkanya belum final.',
+      if (report.hasOldStockDays)
+        'Sebelum stok terbawa, stok mulai dari 0 tiap hari, jadi sisa kemarin '
+            'dan sisa akhirnya kosong.',
     ];
 
 /// Misal laporan_2026-12-01_2026-12-19.xlsx.

@@ -353,6 +353,150 @@ Future<void> migrateToV4(AppDatabase db) async {
   });
 }
 
+/// Versi 4 -> 5: stok terbawa ke hari berikutnya, dan tiap rasa di menu lain
+/// punya stok sendiri. SQL tetap; lihat [migrateToV2].
+///
+/// Stok induk yang sudah ada hanya menghitung catatan mulai [today], jadi
+/// stoknya tetap sama dengan menurut aturan lama. Bila catatan terakhir lebih
+/// lama dari itu, mulai sehari setelahnya: hasilnya sama, dan tetap benar bila
+/// jam perangkat kebetulan terlalu maju. Tidak ada catatan lama yang diubah
+/// atau ditambah.
+Future<void> migrateToV5(AppDatabase db, {required String today}) async {
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+
+  await db.transaction(() async {
+    final now = nowMs();
+    final last = (await db
+            .customSelect('SELECT MAX(d) AS d FROM ('
+                'SELECT MAX(business_date) AS d FROM sales '
+                'UNION ALL SELECT MAX(business_date) FROM stock_days)')
+            .getSingle())
+        .readNullable<String>('d');
+    final afterLast = last == null ? today : addDays(last, 1);
+    final carryFrom = afterLast.compareTo(today) < 0 ? afterLast : today;
+
+    await _rebuild(
+      db,
+      table: 'stock_items',
+      columns: '"id" TEXT NOT NULL, "name" TEXT NOT NULL, '
+          '"carry_from" TEXT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_stock_items (rowid, id, name, carry_from, '
+          'is_active, sort_order, created_at, updated_at) '
+          'SELECT rowid, id, name, ?1, is_active, sort_order, created_at, '
+          'updated_at FROM stock_items',
+      args: [carryFrom],
+    );
+
+    await _rebuild(
+      db,
+      table: 'flavors',
+      columns: '"id" TEXT NOT NULL, '
+          '"product_id" TEXT NOT NULL REFERENCES products (id), '
+          '"stock_item_id" TEXT NULL REFERENCES stock_items (id), '
+          '"name" TEXT NOT NULL, "price" INTEGER NOT NULL, '
+          '"color" INTEGER NOT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_flavors (rowid, id, product_id, name, price, '
+          'color, is_active, sort_order, created_at, updated_at) '
+          'SELECT rowid, id, product_id, name, price, color, is_active, '
+          'sort_order, created_at, updated_at FROM flavors',
+      args: const [],
+      indexes: const [
+        'CREATE INDEX idx_flavors_product_active '
+            'ON flavors (product_id, is_active)',
+      ],
+    );
+
+    final flavors = await db
+        .customSelect('SELECT f.id, f.name AS flavor, p.name AS subcategory, '
+            'c.name AS category, c.separate_tabs FROM flavors f '
+            'JOIN products p ON p.id = f.product_id '
+            'JOIN categories c ON c.id = p.category_id '
+            'WHERE c.stock_item_id IS NULL '
+            'ORDER BY c.sort_order, p.sort_order, f.sort_order')
+        .get();
+    for (final row in flavors) {
+      final id = row.read<String>('id');
+      var label = _v5Prefixed(
+          row.read<String>('subcategory'), row.read<String>('flavor'));
+      if (!row.read<bool>('separate_tabs')) {
+        label = _v5Prefixed(row.read<String>('category'), label);
+      }
+      final stockItemId = menuId('stock', id);
+      await db.customStatement(
+          'INSERT INTO stock_items (id, name, created_at, updated_at) '
+          'VALUES (?1, ?2, ?3, ?3)',
+          [stockItemId, label, now]);
+      await db.customStatement(
+          'UPDATE flavors SET stock_item_id = ?1 WHERE id = ?2',
+          [stockItemId, id]);
+    }
+
+    await _rebuild(
+      db,
+      table: 'sale_item_flavors',
+      columns: '"id" TEXT NOT NULL, '
+          '"sale_item_id" TEXT NOT NULL REFERENCES sale_items (id), '
+          '"flavor_id" TEXT NOT NULL REFERENCES flavors (id), '
+          '"flavor_name" TEXT NOT NULL, '
+          '"stock_item_id" TEXT NULL REFERENCES stock_items (id), '
+          '"business_date" TEXT NOT NULL, '
+          '"qty" INTEGER NOT NULL, PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_sale_item_flavors (rowid, id, sale_item_id, '
+          'flavor_id, flavor_name, stock_item_id, business_date, qty) '
+          'SELECT x.rowid, x.id, x.sale_item_id, x.flavor_id, x.flavor_name, '
+          'x.stock_item_id, s.business_date, x.qty FROM sale_item_flavors x '
+          'LEFT JOIN sale_items i ON i.id = x.sale_item_id '
+          'LEFT JOIN sales s ON s.id = i.sale_id',
+      args: const [],
+      indexes: const [
+        'CREATE INDEX idx_sif_sale_item ON sale_item_flavors (sale_item_id)',
+        'CREATE INDEX idx_sif_flavor ON sale_item_flavors (flavor_id)',
+        'CREATE INDEX idx_sif_stock_date '
+            'ON sale_item_flavors (stock_item_id, business_date, qty)',
+      ],
+    );
+
+    await _rebuild(
+      db,
+      table: 'stock_days',
+      columns: '"id" TEXT NOT NULL, '
+          '"stock_item_id" TEXT NOT NULL REFERENCES stock_items (id), '
+          '"business_date" TEXT NOT NULL, '
+          '"produced_qty" INTEGER NOT NULL DEFAULT 0, '
+          '"discarded_qty" INTEGER NOT NULL DEFAULT 0, '
+          '"leftover_qty" INTEGER NULL, "adjustment_qty" INTEGER NULL, '
+          '"device_id" TEXT NOT NULL, "created_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_stock_days (rowid, id, stock_item_id, '
+          'business_date, produced_qty, leftover_qty, device_id, created_at) '
+          'SELECT rowid, id, stock_item_id, business_date, produced_qty, '
+          'leftover_qty, device_id, created_at FROM stock_days',
+      args: const [],
+      indexes: const [
+        'CREATE INDEX idx_stock_days_item_date '
+            'ON stock_days (stock_item_id, business_date)',
+      ],
+    );
+
+    await db.customStatement('PRAGMA user_version = 5');
+  });
+}
+
+/// Aturan label rasa saat versi 5 dibuat; lihat flavorLabel di menu.dart.
+String _v5Prefixed(String prefix, String name) {
+  String key(String text) =>
+      '${text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase()} ';
+  return key(name).startsWith(key(prefix)) ? name : '$prefix $name';
+}
+
 /// Membuat ulang [table] dengan [columns] baru. [copy] menyalin isinya ke
 /// new_[table]; rowid ikut disalin karena menentukan urutan tampil.
 Future<void> _rebuild(

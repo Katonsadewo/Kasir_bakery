@@ -147,18 +147,24 @@ class FullMenu {
       categories.expand((c) => c.singles);
 
   /// Akibat memindahkan rasa, untuk diberitahukan di form. Null bila rasa atau
-  /// sub kategorinya tidak ada, atau tidak pindah.
-  FlavorMove? moveOf({required String flavorId, required String toId}) {
+  /// sub kategorinya tidak ada, atau tidak pindah. [levels] = stok sekarang.
+  FlavorMove? moveOf({
+    required String flavorId,
+    required String toId,
+    required Map<String, StockLevel> levels,
+  }) {
     final from = singles
         .where((s) => s.flavors.any((f) => f.id == flavorId))
         .firstOrNull;
     final to = singles.where((s) => s.product.id == toId).firstOrNull;
     if (from == null || to == null || from.product.id == toId) return null;
+    final flavor = from.flavors.firstWhere((f) => f.id == flavorId);
     final isLast = from.onSale &&
         from.flavors.every((f) => f.isActive == (f.id == flavorId));
     return FlavorMove(
       from: from,
       to: to,
+      ownStock: levels[flavor.stockItemId]?.available ?? 0,
       hiddenBundles: [
         if (isLast)
           for (final b in bundles)
@@ -171,27 +177,42 @@ class FullMenu {
 
 /// Akibat memindahkan satu rasa ke sub kategori lain.
 class FlavorMove {
-  const FlavorMove(
-      {required this.from, required this.to, required this.hiddenBundles});
+  const FlavorMove({
+    required this.from,
+    required this.to,
+    required this.ownStock,
+    required this.hiddenBundles,
+  });
 
   final SingleWithFlavors from;
   final SingleWithFlavors to;
+
+  /// Sisa di stok milik rasa ini sendiri; 0 bila belum pernah punya.
+  final int ownStock;
 
   /// Nama paket yang tidak tampil lagi di kasir, karena ini rasa aktif terakhir
   /// di sub kategori asalnya.
   final List<String> hiddenBundles;
 
+  /// Pindah antar menu lain tidak mengganti stok: rasa membawa stoknya sendiri.
   bool get changesStock => from.category.stockItemId != to.category.stockItemId;
 
   /// Siap tampil; null bila stoknya tetap. Stok induk selalu bernama sama
   /// dengan kategorinya.
   String? get stockNote {
     if (!changesStock) return null;
-    final old = from.category.stockItemId == null ? null : from.category.name;
-    final now = to.category.stockItemId == null
-        ? 'Setelah dipindah, rasa ini dijual tanpa hitungan stok.'
-        : 'Setelah dipindah, rasa ini memakai stok ${to.category.name}.';
-    return old == null ? now : '$now Penjualan lama tetap di stok $old.';
+    if (to.category.stockItemId == null) {
+      return 'Setelah dipindah, rasa ini memakai stoknya sendiri, sekarang '
+          '$ownStock pcs. Penjualan lama tetap di stok ${from.category.name}.';
+    }
+    final now = 'Setelah dipindah, rasa ini memakai stok ${to.category.name}.';
+    if (from.category.stockItemId != null) {
+      return '$now Penjualan lama tetap di stok ${from.category.name}.';
+    }
+    return ownStock == 0
+        ? now
+        : '$now Sisa $ownStock pcs di stok lamanya tidak ikut pindah dan tetap '
+            'tampil di layar Stok sampai dibuang atau dihitung habis.';
   }
 }
 
@@ -323,7 +344,11 @@ class MenuRepository {
               ),
         },
         stockItemOf: {
-          for (final s in singles) s.product.id: s.category.stockItemId,
+          for (final s in singles)
+            for (final f in s.flavors)
+              // Repository menjamin salah satunya terisi.
+              if (s.category.stockItemId ?? f.stockItemId case final id?)
+                f.id: id,
         },
       ),
     );
@@ -360,9 +385,9 @@ class MenuRepository {
     }
   }
 
-  /// Menambah menu lain (kategori tanpa hitungan stok) beserta satu sub
-  /// kategori bernama sama, yang dikembalikan. Baru tampil di kasir setelah
-  /// punya rasa.
+  /// Menambah menu lain beserta satu sub kategori bernama sama, yang
+  /// dikembalikan. Baru tampil di kasir setelah punya rasa; tiap rasanya punya
+  /// stok sendiri.
   Future<Product> addCategory({required User actor, required String name}) {
     return _asOwner(actor, (menu) async {
       final clean = checkName(name);
@@ -385,8 +410,7 @@ class MenuRepository {
     });
   }
 
-  /// Menambah sub kategori. Stoknya mengikuti kategori, harganya diisi saat
-  /// menambah rasa.
+  /// Menambah sub kategori. Harganya diisi saat menambah rasa.
   Future<Product> addSubcategory({
     required User actor,
     required String categoryId,
@@ -434,6 +458,7 @@ class MenuRepository {
     });
   }
 
+  /// Menu lain: stok rasa ini dibuat sekalian, mulai dari 0.
   Future<Flavor> addFlavor({
     required User actor,
     required String subcategoryId,
@@ -460,10 +485,12 @@ class MenuRepository {
                 updatedAt: now,
               ));
       await _checkNames({flavor.id});
+      await _syncFlavorStocks();
       await _audit(
           actor, 'add_flavor', 'flavors', flavor.id, single.labelOf(flavor),
           after: _flavorDetail(single, flavor));
-      return flavor;
+      return (_db.select(_db.flavors)..where((t) => t.id.equals(flavor.id)))
+          .getSingle();
     });
   }
 
@@ -498,6 +525,7 @@ class MenuRepository {
           .update(_db.flavors)
           .replace(changed.copyWith(updatedAt: _now()));
       await _checkNames({flavorId});
+      await _syncFlavorStocks();
       await _audit(
           actor, 'update_flavor', 'flavors', flavorId, to.labelOf(changed),
           before: _flavorDetail(from, flavor),
@@ -607,6 +635,40 @@ class MenuRepository {
         return action(await load());
       });
 
+  /// Menjaga aturan stok rasa setelah rasa ditambah, pindah, atau berganti
+  /// nama: setiap rasa di kategori tanpa stok induk punya stok sendiri, dan nama
+  /// stok milik rasa selalu sama dengan labelnya. Id-nya diturunkan dari id rasa
+  /// supaya sama di semua perangkat.
+  Future<void> _syncFlavorStocks() async {
+    final menu = await load();
+    final now = _now();
+    final names = {
+      for (final i in await _db.select(_db.stockItems).get()) i.id: i.name,
+    };
+    for (final single in menu.singles) {
+      for (final flavor in single.flavors) {
+        if (flavor.stockItemId == null && single.category.stockItemId != null) {
+          continue;
+        }
+        final id = flavor.stockItemId ?? menuId('stock', flavor.id);
+        final label = single.labelOf(flavor);
+        if (!names.containsKey(id)) {
+          await _db.into(_db.stockItems).insert(StockItemsCompanion.insert(
+              id: id, name: label, createdAt: now, updatedAt: now));
+        } else if (names[id] != label) {
+          await (_db.update(_db.stockItems)..where((t) => t.id.equals(id)))
+              .write(StockItemsCompanion(
+                  name: Value(label), updatedAt: Value(now)));
+        }
+        if (flavor.stockItemId == null) {
+          await (_db.update(_db.flavors)..where((t) => t.id.equals(flavor.id)))
+              .write(FlavorsCompanion(
+                  stockItemId: Value(id), updatedAt: Value(now)));
+        }
+      }
+    }
+  }
+
   Future<Product> _insertSubcategory(
       FullMenu menu, String categoryId, String name) {
     final now = _now();
@@ -659,7 +721,9 @@ class MenuRepository {
           .write(ProductsCompanion(name: Value(name), updatedAt: Value(now)));
       await log('products', p.id, p.name);
     }
-    if (changed.isNotEmpty) await _checkNames(changed);
+    if (changed.isEmpty) return;
+    await _checkNames(changed);
+    await _syncFlavorStocks();
   }
 
   Map<String, Object?> _flavorDetail(SingleWithFlavors single, Flavor flavor) =>

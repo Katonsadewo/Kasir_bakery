@@ -64,8 +64,9 @@ void main() {
     expect(summary.qrisSales, 62000);
     expect(summary.expectedCash, 241000);
 
-    final closed = await shifts.closeShift(
-        actor: sari, shiftId: shift.id, countedCash: 236000);
+    final closed = (await shifts.closeShift(
+            actor: sari, shiftId: shift.id, countedCash: 236000))
+        .shift;
     expect(closed.status, 'closed');
     expect(closed.expectedCash, 241000);
     expect(closed.cashDifference, -5000);

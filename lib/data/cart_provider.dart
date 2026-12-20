@@ -183,7 +183,7 @@ final availabilityProvider =
   );
 });
 
-/// Pesan siap tampil tentang isi keranjang: melebihi stok induk, ditandai
+/// Pesan siap tampil tentang isi keranjang: melebihi stok, ditandai
 /// habis, harga lama, pindah sub kategori, atau berhenti dijual. Aturannya sama dengan checkout,
 /// jadi pembayaran pasti ditolak selama daftar ini berisi.
 final cartProblemsProvider = Provider.autoDispose<List<String>>((ref) {

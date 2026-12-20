@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show TableInfo, Value;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
 import 'package:kasir_donat/data/repositories/device_repository.dart';
@@ -97,12 +96,17 @@ void main() {
     expect(summary.saleCount, 2);
   });
 
-  test('stok kembali ke tanggal transaksinya, bukan tanggal void', () async {
+  test('stok kembali di tanggal transaksinya, lalu terbawa', () async {
     shop.now = wib(20, 0, 10);
+    expect((await shop.level('Donat')).available, 15);
     await shop.voidSale(saleId);
-    expect((await shop.level('Donat')).available, 20);
-    final id = menuId('stock', 'Donat');
-    expect((await shop.stock.levels('2026-12-20'))[id]!.available, 0);
+    final donat = await shop.level('Donat');
+    expect((donat.carried, donat.sold, donat.available), (20, 0, 20));
+    final yesterday = (await shop.reports
+            .daily(actor: shop.owner, businessDate: '2026-12-19'))
+        .stock
+        .first;
+    expect((yesterday.level.sold, yesterday.closing), (0, 20));
   });
 
   test('alasan kosong ditolak tanpa menghitung PIN', () async {

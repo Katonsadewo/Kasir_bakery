@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/time.dart';
 import 'migrations.dart';
 import 'seed.dart';
 import 'tables.dart';
@@ -30,10 +31,12 @@ part 'app_database.g.dart';
   AppSettings,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase(super.e);
+  AppDatabase(super.e, {int Function() clock = nowMs}) : _now = clock;
+
+  final int Function() _now;
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,6 +48,7 @@ class AppDatabase extends _$AppDatabase {
           if (from < 2) await migrateToV2(this);
           if (from < 3) await migrateToV3(this);
           if (from < 4) await migrateToV4(this);
+          if (from < 5) await migrateToV5(this, today: businessDateOf(_now()));
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

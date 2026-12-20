@@ -66,7 +66,8 @@ void main() {
         throwsApp());
   });
 
-  test('stok tiap hari terpisah, berganti tengah malam WIB', () async {
+  test('stok terbawa lewat tengah malam WIB, pergerakan harinya baru',
+      () async {
     await shop.produce({'Donat': 10});
     await shop.sell([shop.single('Topping Oreo', 3)]);
     // 23.59 WIB masih hari yang sama, satu menit kemudian hari baru.
@@ -74,13 +75,13 @@ void main() {
     expect(await shop.stock.hasProductionToday(), isTrue);
     shop.now += 60000;
     expect(await shop.stock.hasProductionToday(), isFalse);
-    await expectLater(
-        shop.sell([shop.single('Topping Oreo', 1)]), throwsApp('Stok Donat tinggal 0'));
     await shop.produce({'Donat': 2});
-
-    final id = menuId('stock', 'Donat');
-    expect((await shop.stock.levels('2026-12-20'))[id]!.available, 2);
-    expect((await shop.stock.levels('2026-12-19'))[id]!.available, 7);
+    await shop.sell([shop.single('Topping Oreo', 1)]);
+    final donat = await shop.level('Donat');
+    expect((donat.carried, donat.produced, donat.sold, donat.available),
+        (7, 2, 1, 8));
+    await expectLater(shop.sell([shop.single('Topping Oreo', 9)]),
+        throwsApp('Stok Donat tinggal 8'));
   });
 
   test('transaksi yang divoid mengembalikan stok', () async {

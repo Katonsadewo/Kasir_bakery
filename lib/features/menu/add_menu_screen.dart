@@ -48,8 +48,8 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
       onSave: _save,
       children: [
         InfoCard(category?.stockItemId == null
-            ? 'Tanpa hitungan stok: selalu bisa dijual, kecuali rasanya '
-                'ditandai habis.'
+            ? 'Tiap rasa punya stok sendiri, mulai dari 0. Isi produksinya di '
+                'Stok hari ini supaya bisa dijual.'
             : 'Memakai stok ${category!.name}: tiap pcs yang terjual '
                 'mengurangi stok ${category.name}.',
             title: category == null ? null : 'Di kategori ${category.name}'),

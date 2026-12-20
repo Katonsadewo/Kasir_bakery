@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
+import 'package:kasir_donat/data/repositories/shift_repository.dart';
 import 'package:kasir_donat/domain/cart.dart';
 
 import 'helpers.dart';
@@ -40,7 +41,7 @@ void main() {
   Flavor flavor(String name) => shop.flavors[name]!;
   Future<void> add(String name, [int qty = 1]) =>
       notifier().addSingle(topping(), flavor(name), qty: qty);
-  Future<Shift> closeShift(User actor) async =>
+  Future<ClosedShift> closeShift(User actor) async =>
       container.read(shiftRepositoryProvider).closeShift(
             actor: actor,
             shiftId: (await shop.shifts.watchOpenShift().first)!.shift.id,
@@ -326,7 +327,7 @@ void main() {
     // Owner bisa mengosongkan keranjang kasir lalu menutup shiftnya.
     container.read(sessionProvider.notifier).start(shop.owner);
     await notifier().clear();
-    expect((await closeShift(shop.owner)).status, 'closed');
+    expect((await closeShift(shop.owner)).shift.status, 'closed');
   });
 
   test('nama toko ikut berubah; hanya owner yang boleh', () async {
@@ -397,17 +398,14 @@ void main() {
 
     await settle();
     String? block() => app.read(availabilityProvider(null))!.flavorBlock(
-        productId: topping().product.id, flavorId: flavor('Topping Oreo').id);
+        flavor('Topping Oreo').id);
     expect(block(), 'Habis hari ini');
 
     shop.now += 1000;
     await tester.pump(const Duration(seconds: 1));
     await settle();
-    // Hari baru: tandanya hilang, tapi stok mulai dari 0.
+    // Hari baru: tandanya hilang, stoknya terbawa.
     expect(app.read(soldOutFlavorsProvider).value, isEmpty);
-    expect(block(), 'Stok Donat habis');
-    await tester.runAsync(() => shop.produce({'Donat': 5}));
-    await settle();
     expect(block(), isNull);
     app.dispose();
     await tester.pump(const Duration(milliseconds: 1));

@@ -109,7 +109,7 @@ class _CategoryCard extends ConsumerWidget {
                   : null,
             ),
             Text(category.stockItemId == null
-                ? 'Tanpa hitungan stok'
+                ? 'Tiap rasa punya stok sendiri'
                 : 'Memakai stok ${category.name}'),
             if (!category.isActive)
               const MenuWarning(

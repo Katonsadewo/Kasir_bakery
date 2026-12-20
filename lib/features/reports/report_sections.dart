@@ -69,7 +69,10 @@ class ReportBody extends StatelessWidget {
       if (report.stock.isNotEmpty)
         _Section(
           title: 'Stok',
-          note: 'Selisih = sisa dihitung dikurangi sisa menurut aplikasi.',
+          note: report.hasOldStockDays
+              ? 'Tanggal ini dari sebelum stok terbawa ke hari berikutnya, '
+                  'jadi sisa kemarin dan sisa akhirnya tidak dicatat.'
+              : 'Selisih = sisa dihitung dikurangi sisa menurut aplikasi.',
           children: [for (final s in report.stock) _StockRow(stock: s)],
         ),
     ];
@@ -178,6 +181,7 @@ class _VoidedSection extends StatelessWidget {
   }
 }
 
+/// Pergerakan satu stok, diringkas supaya banyak stok tetap muat di HP.
 class _StockRow extends StatelessWidget {
   const _StockRow({required this.stock});
 
@@ -185,36 +189,38 @@ class _StockRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = stock.level;
-    final counted = stock.counted;
-    final difference = stock.difference;
+    final theme = Theme.of(context);
+    final StockReport(:level, :counted, :difference) = stock;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(stock.name, style: Theme.of(context).textTheme.titleMedium),
-          AmountRow('Produksi', '${level.produced}'),
-          AmountRow('Terjual', '${level.sold}'),
-          AmountRow('Sisa menurut aplikasi', '${level.available}'),
-          AmountRow('Sisa dihitung', '${counted ?? 'Belum dihitung'}'),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            children: [
+              Text(stock.name, style: theme.textTheme.titleMedium),
+              Text('Sisa akhir ${stock.closing ?? '-'}',
+                  style: theme.textTheme.titleMedium),
+            ],
+          ),
+          Text('Sisa kemarin ${stock.opening ?? '-'} · '
+              'Produksi ${level.produced} · Terjual ${level.sold} · '
+              'Dibuang ${level.discarded}'),
+          Text('Sisa menurut aplikasi ${stock.expected} · '
+              '${counted == null ? 'Belum dihitung' : 'Dihitung $counted'}'),
           if (difference != null)
-            AmountRow(
-              'Selisih',
-              _differenceLabel(difference),
-              bold: difference != 0,
-              color: difference == 0
+            Text(
+              'Selisih: ${countDifferenceLabel(difference)}',
+              style: difference == 0
                   ? null
-                  : Theme.of(context).colorScheme.error,
+                  : TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.bold),
             ),
         ],
       ),
     );
   }
-
-  String _differenceLabel(int difference) => difference == 0
-      ? 'Pas'
-      : difference < 0
-          ? 'Kurang ${-difference}'
-          : 'Lebih $difference';
 }

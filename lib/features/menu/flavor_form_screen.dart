@@ -45,7 +45,16 @@ class _FlavorFormScreenState extends ConsumerState<FlavorFormScreen> {
     super.dispose();
   }
 
+  SingleWithFlavors? _singleIn(FullMenu? menu) => menu?.singles
+      .where((s) => s.product.id == _subcategoryId)
+      .firstOrNull;
+
   Future<void> _save(MenuRepository menu, User actor) async {
+    // Stok menu lain mulai dari 0, jadi rasanya belum bisa dijual.
+    final ownStock = _singleIn(ref.read(fullMenuProvider).valueOrNull)
+            ?.category
+            .stockItemId ==
+        null;
     final name = _name.text;
     final flavor = widget.flavor;
     if (flavor == null) {
@@ -65,8 +74,15 @@ class _FlavorFormScreenState extends ConsumerState<FlavorFormScreen> {
           color: _color);
     }
     if (mounted) {
-      closeMenuForm(context,
-          '${cleanName(name)} ${flavor == null ? 'ditambahkan' : 'tersimpan'}.');
+      final clean = cleanName(name);
+      closeMenuForm(
+          context,
+          flavor != null
+              ? '$clean tersimpan.'
+              : ownStock
+                  ? '$clean ditambahkan. Isi produksinya di Stok hari ini '
+                      'supaya bisa dijual.'
+                  : '$clean ditambahkan.');
     }
   }
 
@@ -82,12 +98,12 @@ class _FlavorFormScreenState extends ConsumerState<FlavorFormScreen> {
     final flavor = widget.flavor;
     final menu = ref.watch(fullMenuProvider).valueOrNull;
     // Null sesaat bila sub kategorinya baru saja ditambah.
-    final single = menu?.singles
-        .where((s) => s.product.id == _subcategoryId)
-        .firstOrNull;
-    final move = flavor == null
+    final single = _singleIn(menu);
+    final levels = ref.watch(todayStockProvider).valueOrNull;
+    final move = flavor == null || levels == null
         ? null
-        : menu?.moveOf(flavorId: flavor.id, toId: _subcategoryId);
+        : menu?.moveOf(
+            flavorId: flavor.id, toId: _subcategoryId, levels: levels);
     final name = cleanName(_name.text);
     final colorName =
         flavorPalette.where((c) => c.argb == _color).firstOrNull?.name;

@@ -124,7 +124,11 @@ Future<Map<String, List<ReceiptItem>>> receiptItems(
         useColumns: false),
   ])
         ..where(where)
-        ..orderBy([OrderingTerm.asc(db.saleItemFlavors.rowId)]))
+        // + 0 supaya SQLite mulai dari transaksinya, bukan membaca seluruh
+        // tabel ini menurut rowid.
+        ..orderBy([
+          OrderingTerm.asc(db.saleItemFlavors.rowId + const Constant(0)),
+        ]))
       .get();
   final flavors = <String, List<SaleItemFlavor>>{};
   for (final row in flavorRows) {
@@ -168,7 +172,7 @@ class SalesRepository {
   final DeviceRepository _device;
 
   /// Menyimpan transaksi: semua tersimpan atau tidak sama sekali. Harga, isi
-  /// paket, stok induk, dan rasa habis diperiksa ulang di sini, tidak percaya pada tampilan.
+  /// paket, stok, dan rasa habis diperiksa ulang di sini, tidak percaya pada tampilan.
   /// Mengembalikan id transaksi.
   Future<String> checkout({
     required User cashier,
@@ -195,6 +199,7 @@ class SalesRepository {
       }
 
       final menu = (await MenuRepository(_db).load()).catalog;
+      await _stock.requireDate(date);
       final stock = await _stock.availability(date);
       // Nama terbaru; harganya pasti sama karena sudah diperiksa.
       final lines = menu.updated(cart).lines;
@@ -242,7 +247,8 @@ class SalesRepository {
                 saleItemId: itemId,
                 flavorId: f.flavorId,
                 flavorName: f.name,
-                stockItemId: Value(stock.stockItemOf[f.productId]),
+                stockItemId: Value(stock.stockItemOf[f.flavorId]!),
+                businessDate: date,
                 qty: f.qty,
               ));
         }

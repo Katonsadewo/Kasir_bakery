@@ -1,6 +1,8 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/core/time.dart';
+import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/data/repositories/device_repository.dart';
 import 'package:kasir_donat/domain/cart.dart';
@@ -60,20 +62,18 @@ void main() {
     expect(row('1x Paket Mix Donat', formatRupiah(40000)), findsOneWidget);
     expect(row('Topping Oreo', '5 pcs'), findsOneWidget);
     expect(row('Klasik Original', '3 pcs'), findsOneWidget);
-    // Tiap baris: Donat, lalu Bomboloni.
-    for (final (label, donat, bomboloni) in [
-      ('Produksi', '20', '4'),
-      ('Terjual', '8', '0'),
-      ('Sisa menurut aplikasi', '12', '4'),
-      ('Sisa dihitung', '11', '5'),
-      ('Selisih', 'Kurang 1', 'Lebih 1'),
+    // Donat, lalu Bomboloni.
+    for (final line in [
+      'Sisa akhir 11',
+      'Sisa kemarin 0 · Produksi 20 · Terjual 8 · Dibuang 0',
+      'Sisa menurut aplikasi 12 · Dihitung 11',
+      'Selisih: Kurang 1',
+      'Sisa akhir 5',
+      'Sisa kemarin 0 · Produksi 4 · Terjual 0 · Dibuang 0',
+      'Sisa menurut aplikasi 4 · Dihitung 5',
+      'Selisih: Lebih 1',
     ]) {
-      expect(
-          tester
-              .widgetList<AmountRow>(find.byWidgetPredicate(
-                  (w) => w is AmountRow && w.label == label))
-              .map((w) => w.value),
-          [donat, bomboloni]);
+      expect(find.text(line), findsOneWidget, reason: line);
     }
     expect(find.textContaining('belum final'), findsNothing);
 
@@ -139,10 +139,46 @@ void main() {
     final app = await AppTester.start(tester, stock: stock, asOwner: true);
     await openReport(app);
     expect(find.textContaining('belum final'), findsOneWidget);
-    expect(row('Sisa dihitung', 'Belum dihitung'), findsNWidgets(2));
-    expect(find.text('Selisih'), findsNothing);
+    expect(find.textContaining('Belum dihitung'), findsNWidgets(2));
+    expect(find.textContaining('Selisih:'), findsNothing);
     expect(find.textContaining('hanya berisi data dari perangkat ini'),
         findsNothing);
+    await app.close();
+  });
+
+  testWidgets('sisa kemarin, dibuang, dan menu lain di hari berikutnya',
+      (tester) async {
+    final app = await AppTester.start(tester, asOwner: true, stock: stock,
+        arrange: (shop) async {
+      await shop.addSaltbread(stock: 6);
+      shop.now = wib(20, 9);
+      await shop.discard({'Donat': 3, 'Saltbread Original': 1});
+    });
+    await openReport(app);
+    expect(find.text('Sisa kemarin 20 · Produksi 0 · Terjual 0 · Dibuang 3'),
+        findsOneWidget);
+    expect(find.text('Sisa akhir 17'), findsOneWidget);
+    expect(find.text('Saltbread Original'), findsOneWidget);
+    expect(find.text('Sisa kemarin 6 · Produksi 0 · Terjual 0 · Dibuang 1'),
+        findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('tanggal dari sebelum stok terbawa: "-", bukan 0',
+      (tester) async {
+    final app = await AppTester.start(tester, asOwner: true, stock: stock,
+        arrange: (shop) async {
+      shop.now = wib(20, 9);
+      // Seperti hasil migrasi: stok baru terbawa mulai tanggal 20.
+      await shop.db.update(shop.db.stockItems).write(
+          const StockItemsCompanion(carryFrom: Value('2026-12-20')));
+    });
+    await openReport(app);
+    await app.tap(find.byTooltip('Hari sebelumnya'));
+    expect(find.text('Sisa kemarin - · Produksi 20 · Terjual 0 · Dibuang 0'),
+        findsOneWidget);
+    expect(find.text('Sisa akhir -'), findsNWidgets(2));
+    expect(find.textContaining('sebelum stok terbawa'), findsOneWidget);
     await app.close();
   });
 
@@ -191,7 +227,7 @@ void main() {
           size: size,
           textScale: 2);
       await openReport(app);
-      await tester.ensureVisible(find.text('Lebih 1'));
+      await tester.ensureVisible(find.text('Selisih: Lebih 1'));
       await tester.pumpAndSettle();
       await app.tapText('DIBATALKAN');
       expect(find.byType(SaleDetailScreen), findsOneWidget);

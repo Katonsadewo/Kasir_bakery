@@ -16,11 +16,12 @@ import '../../data/repositories/stock_repository.dart';
 import '../../domain/cart.dart';
 import '../cashier/cart_actions.dart';
 import 'leftover_form.dart';
+import 'shift_closed_screen.dart';
 import 'shift_widgets.dart';
 
-/// Kasir menghitung uang dan sisa stok dulu; kas yang diharapkan baru tampil
-/// di konfirmasi dan sisa menurut aplikasi tidak ditampilkan, supaya
-/// hitungannya jujur dan tidak sekadar menyalin angka aplikasi.
+/// Kasir menghitung uang dan sisa stok. Kas dan stok menurut aplikasi baru
+/// tampil di [ShiftClosedScreen] setelah tersimpan, supaya hitungannya jujur
+/// dan tidak sekadar menyalin angka aplikasi.
 class CloseShiftScreen extends ConsumerStatefulWidget {
   const CloseShiftScreen({super.key, required this.openShift});
 
@@ -34,7 +35,7 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
   final _cash = TextEditingController();
   int? _countedCash;
 
-  /// Isian sisa per id stok induk. Disimpan di sini supaya tidak hilang saat
+  /// Isian sisa per id stok. Disimpan di sini supaya tidak hilang saat
   /// daftarnya dimuat ulang.
   final _leftovers = <String, TextEditingController>{};
   bool _busy = false;
@@ -72,12 +73,9 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
-      final summary = await repository.summaryOf(shiftId);
-      if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (_) => _ConfirmCloseDialog(
-          summary: summary,
           countedCash: counted,
           leftovers: {
             for (final item in items) item.name: leftovers[item.stockItemId]!,
@@ -85,12 +83,16 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
         ),
       );
       if (confirmed == true && mounted) {
-        await repository.closeShift(
+        final summary = await repository.summaryOf(shiftId);
+        final closed = await repository.closeShift(
             actor: user,
             shiftId: shiftId,
             countedCash: counted,
             leftovers: leftovers);
-        if (mounted) popIfCurrent(context);
+        if (mounted) {
+          replaceIfCurrent(
+              context, ShiftClosedScreen(closed: closed, summary: summary));
+        }
         return;
       }
     } catch (e) {
@@ -168,7 +170,6 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     return LeftoverForm(
-      businessDate: businessDateOf(widget.openShift.shift.openedAt),
       items: items,
       inputOf: _inputOf,
       enabled: !_busy,
@@ -191,7 +192,7 @@ class _CloseShiftScreenState extends ConsumerState<CloseShiftScreen> {
     return BottomAction(
       label: 'Lanjut',
       note: missing > 0
-          ? 'Sisa akhir hari: $missing dari ${items!.length} belum diisi.'
+          ? 'Sisa stok: $missing dari ${items!.length} belum diisi.'
           : counted == null
               ? 'Uang di laci belum diisi.'
               : null,
@@ -233,43 +234,29 @@ class _UnpaidOrder extends StatelessWidget {
 
 class _ConfirmCloseDialog extends StatelessWidget {
   const _ConfirmCloseDialog({
-    required this.summary,
     required this.countedCash,
     required this.leftovers,
   });
 
-  final ShiftSummary summary;
   final int countedCash;
 
-  /// Nama stok induk -> sisa yang dihitung.
+  /// Nama stok -> sisa yang dihitung.
   final Map<String, int> leftovers;
 
   @override
   Widget build(BuildContext context) {
-    final difference = countedCash - summary.expectedCash;
     return AlertDialog(
       title: const Text('Tutup shift ini?'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AmountRow('Transaksi', '${summary.saleCount}'),
-            AmountRow('Penjualan QRIS', formatRupiah(summary.qrisSales)),
-            AmountRow('Penjualan tunai', formatRupiah(summary.cashSales)),
-            AmountRow('Modal awal', formatRupiah(summary.openingCash)),
-            const Divider(),
-            AmountRow('Kas seharusnya', formatRupiah(summary.expectedCash)),
-            AmountRow('Hitungan kamu', formatRupiah(countedCash)),
-            AmountRow(
-              'Selisih',
-              differenceLabel(difference),
-              bold: true,
-              color: difference == 0 ? null : Theme.of(context).colorScheme.error,
-            ),
+            AmountRow('Uang di laci', formatRupiah(countedCash)),
             for (final MapEntry(key: name, value: qty) in leftovers.entries)
               AmountRow('Sisa $name', '$qty pcs'),
             const SizedBox(height: 12),
-            const Text('Shift yang sudah ditutup tidak bisa dibuka lagi.'),
+            const Text('Pastikan hitungannya benar. Selisihnya tampil setelah '
+                'ditutup, dan shift tidak bisa dibuka lagi.'),
           ],
         ),
       ),

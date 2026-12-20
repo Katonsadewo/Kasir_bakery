@@ -101,52 +101,79 @@ Future<Uint8List> buildReportPdf(PeriodReport report, ReportFonts fonts) {
   return document.save();
 }
 
-/// Satu baris per stok induk, dijumlahkan untuk seluruh periode supaya tetap
-/// ringkas; rincian tiap tanggal ada di Excel. Karena selisih lebih dan kurang
-/// bisa saling menutupi dalam jumlah, tanggal yang selisih didaftar terpisah.
+/// Satu hari: semua angka tiap stok. Banyak hari: sisa awal, jumlah pergerakan,
+/// dan sisa akhir supaya tetap ringkas; rincian tiap tanggal ada di Excel. Karena
+/// selisih lebih dan kurang bisa saling menutupi dalam jumlah, tanggal yang
+/// selisih didaftar terpisah.
 List<pw.Widget> _stockSections(
     PeriodReport report, String Function(String) text) {
-  final manyDays = report.period.from != report.period.to;
+  String number(int? value) => value == null ? '-' : '$value';
+  pw.Widget note(String note) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 4),
+        child: pw.Text(note,
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+      );
+
+  if (report.period.from == report.period.to) {
+    return [
+      ..._section('Stok', [
+        'Stok',
+        'Sisa kemarin',
+        'Produksi',
+        'Terjual',
+        'Dibuang',
+        'Sisa menurut aplikasi',
+        'Sisa dihitung',
+        'Selisih',
+        'Sisa akhir',
+      ], [
+        for (final row in report.stock)
+          [
+            text(row.name),
+            number(row.opening),
+            '${row.level.produced}',
+            '${row.level.sold}',
+            '${row.level.discarded}',
+            '${row.expected}',
+            number(row.counted),
+            number(row.difference),
+            number(row.closing),
+          ],
+      ], empty: 'Tidak ada catatan stok.'),
+      if (report.stock.any((r) => r.counted == null))
+        note('Tanda "-" berarti sisanya belum dihitung.'),
+    ];
+  }
+
   final different = [
     for (final row in report.stock)
       if ((row.difference ?? 0) != 0) row,
   ];
-  String number(int? value) => value == null ? '-' : '$value';
-
   return [
     ..._section('Stok', [
-      'Stok induk',
+      'Stok',
+      'Sisa awal',
       'Produksi',
       'Terjual',
-      'Sisa menurut aplikasi',
-      'Sisa dihitung',
+      'Dibuang',
       'Selisih',
-      if (manyDays) 'Hari dihitung',
+      'Sisa akhir',
     ], [
       for (final total in report.stockTotals)
         [
-          text(total.level.name),
-          '${total.level.produced}',
-          '${total.level.sold}',
-          '${total.level.available}',
-          number(total.counted),
+          text(total.name),
+          number(total.opening),
+          '${total.produced}',
+          '${total.sold}',
+          '${total.discarded}',
           number(total.difference),
-          if (manyDays) '${total.countedDays} dari ${total.days}',
+          number(total.closing),
         ],
     ], empty: 'Tidak ada catatan stok.'),
-    if (report.stockTotals.any((t) => t.countedDays < t.days)) ...[
-      pw.SizedBox(height: 4),
-      pw.Text(
-          manyDays
-              ? 'Sisa dihitung dan selisih hanya dari hari yang sisanya '
-                  'sudah dihitung.'
-              : 'Tanda "-" berarti sisanya belum dihitung.',
-          style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-    ],
-    if (manyDays && different.isNotEmpty)
+    if (different.isNotEmpty)
       ..._section('Tanggal dengan selisih stok', [
         'Tanggal',
-        'Stok induk',
+        'Stok',
         'Sisa menurut aplikasi',
         'Sisa dihitung',
         'Selisih',
@@ -155,7 +182,7 @@ List<pw.Widget> _stockSections(
           [
             formatBusinessDate(row.businessDate),
             text(row.name),
-            '${row.level.available}',
+            '${row.expected}',
             number(row.counted),
             number(row.difference),
           ],

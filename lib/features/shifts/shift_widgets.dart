@@ -39,6 +39,13 @@ class AmountRow extends StatelessWidget {
   }
 }
 
+/// Selisih hitungan stok: "Pas", "Kurang 1", atau "Lebih 1".
+String countDifferenceLabel(int difference) => difference == 0
+    ? 'Pas'
+    : difference < 0
+        ? 'Kurang ${-difference}'
+        : 'Lebih $difference';
+
 /// "Pas", "Kurang Rp 5.000", atau "Lebih Rp 5.000".
 String differenceLabel(int difference) {
   if (difference == 0) return 'Pas';

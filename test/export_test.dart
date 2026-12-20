@@ -262,34 +262,36 @@ void main() {
         }
       }
       expect(
-          (await periodReport(december)).stock.map(
-              (s) => (s.businessDate, s.level.available, s.counted)),
-          [('2026-12-18', 5, 3), ('2026-12-19', 5, 5)]);
+          (await periodReport(december)).stock.map((s) =>
+              (s.businessDate, s.opening, s.expected, s.counted, s.closing)),
+          [('2026-12-18', 0, 5, 3, 3), ('2026-12-19', 3, 8, 5, 5)]);
     });
   });
 
-  test('jumlah stok periode: selisih hanya dari tanggal yang dihitung',
-      () async {
+  test('jumlah stok periode: sisa awal, pergerakan, dan sisa akhir', () async {
     await busyDays();
-    (String, int, int, int, int?, int?, int, int) row(StockTotal t) => (
-          t.level.name,
-          t.level.produced,
-          t.level.sold,
-          t.level.available,
-          t.counted,
+    (String, int?, int, int, int, int?, int?) row(StockTotal t) => (
+          t.name,
+          t.opening,
+          t.produced,
+          t.sold,
+          t.discarded,
           t.difference,
-          t.countedDays,
-          t.days,
+          t.closing,
         );
     expect((await periodReport(december)).stockTotals.map(row), [
-      ('Donat', 45, 11, 34, 11, -1, 1, 3),
-      ('Bomboloni', 5, 0, 5, 5, 0, 1, 1),
+      ('Donat', 0, 45, 11, 0, -1, 33),
+      ('Bomboloni', 0, 5, 0, 0, 0, 5),
     ]);
     expect(
-        (await periodReport(ReportPeriod.today('2026-12-19')))
+        (await periodReport(ReportPeriod.today('2026-12-20')))
             .stockTotals
             .map(row),
-        [('Donat', 20, 2, 18, null, null, 0, 1)]);
+        [
+          ('Donat', 29, 5, 1, 0, null, 33),
+          ('Bomboloni', 5, 0, 0, 0, null, 5),
+        ]);
+    // Tanggal yang belum tiba.
     expect((await periodReport(ReportPeriod.today('2026-12-21'))).stockTotals,
         isEmpty);
   });
@@ -380,15 +382,19 @@ void main() {
       await busyDays();
       final stock = SheetReader(await excelOf(december), 'Stok');
       DateCellValue day(int d) => DateCellValue(year: 2026, month: 12, day: d);
-      expect(stock.column('Tanggal'), [day(18), day(18), day(19), day(20)]);
+      expect(stock.column('Tanggal'),
+          [for (final d in [18, 18, 19, 19, 20, 20]) day(d)]);
       expect(stock.titles, isNot(contains('Rasa')));
-      expect(stock.texts('Stok induk'),
-          ['Donat', 'Bomboloni', 'Donat', 'Donat']);
-      expect(stock.numbers('Produksi'), [20, 5, 20, 5]);
-      expect(stock.numbers('Terjual'), [8, 0, 2, 1]);
-      expect(stock.numbers('Sisa menurut aplikasi'), [12, 5, 18, 4]);
-      expect(stock.numbers('Sisa dihitung'), [11, 5, null, null]);
-      expect(stock.numbers('Selisih'), [-1, 0, null, null]);
+      expect(stock.texts('Stok'),
+          [for (var i = 0; i < 3; i++) ...['Donat', 'Bomboloni']]);
+      expect(stock.numbers('Sisa kemarin'), [0, 0, 12, 5, 29, 5]);
+      expect(stock.numbers('Produksi'), [20, 5, 20, 0, 5, 0]);
+      expect(stock.numbers('Terjual'), [8, 0, 2, 0, 1, 0]);
+      expect(stock.numbers('Dibuang'), [0, 0, 0, 0, 0, 0]);
+      expect(stock.numbers('Sisa menurut aplikasi'), [12, 5, 30, 5, 33, 5]);
+      expect(stock.numbers('Sisa dihitung'), [null, null, 11, 5, null, null]);
+      expect(stock.numbers('Selisih'), [null, null, -1, 0, null, null]);
+      expect(stock.numbers('Sisa akhir'), [12, 5, 29, 5, 33, 5]);
     });
 
     test('teks pengguna tetap teks, utuh, dan tidak merusak berkas', () async {

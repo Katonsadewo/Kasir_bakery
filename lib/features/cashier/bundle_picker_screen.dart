@@ -41,12 +41,22 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
     }
   }
 
+  /// Stoknya dipakai bersama, jadi sisanya cukup ditulis sekali per jenis.
+  bool _isShared(Flavor flavor, Availability stock) =>
+      stock.levelOf(flavor.id)?.isShared ?? false;
+
+  /// Sudah dikurangi pilihan di layar ini.
+  Widget _sharedStock(Flavor flavor, Availability stock) =>
+      Text('Sisa stok ${stock.levelOf(flavor.id)!.name} '
+          '${_selection.leftOf(flavor.id, stock)}');
+
   Widget _flavorRow(SingleWithFlavors single, Flavor flavor, Availability stock) {
     final productId = single.product.id;
     final name = single.labelOf(flavor);
     final qty = _selection.qtyOf(flavor.id);
     final soldOut = stock.isSoldOut(flavor.id);
-    final outOfStock = qty == 0 && _selection.leftOf(productId, stock) == 0;
+    final left = _selection.leftOf(flavor.id, stock);
+    final outOfStock = qty == 0 && left == 0;
     final canAdd = !_busy &&
         _selection.canAdd(
             flavorId: flavor.id, productId: productId, stock: stock);
@@ -66,7 +76,11 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
               opacity: soldOut || outOfStock ? 0.45 : 1,
               child: Text(flavor.name),
             ),
-            subtitle: soldOut ? const Text('Habis hari ini') : null,
+            subtitle: soldOut
+                ? const Text('Habis hari ini')
+                : _isShared(flavor, stock)
+                    ? null
+                    : Text('Sisa $left'),
             onTap: canAdd ? add : null,
           ),
         ),
@@ -81,14 +95,6 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
         ),
       ],
     );
-  }
-
-  /// Sisa stok induk jenis ini, sudah dikurangi pilihan di layar ini. Null
-  /// bila tanpa hitungan stok.
-  String? _leftLabel(String productId, Availability stock) {
-    if (!stock.tracksStock(productId)) return null;
-    final name = stock.levels[stock.stockItemOf[productId]]?.name ?? '';
-    return 'Sisa stok $name ${_selection.leftOf(productId, stock)}';
   }
 
   @override
@@ -140,12 +146,13 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
                   ),
                 ],
               ),
-              if (_leftLabel(item.productId, stock) case final left?)
-                Text(left),
               for (final single in widget.menu.singles
-                  .where((s) => s.product.id == item.productId))
+                  .where((s) => s.product.id == item.productId)) ...[
+                if (_isShared(single.flavors.first, stock))
+                  _sharedStock(single.flavors.first, stock),
                 for (final flavor in single.flavors)
                   _flavorRow(single, flavor, stock),
+              ],
             ],
           ],
         ),

@@ -1,0 +1,2028 @@
+{
+ "2026-12-16_2026-12-16": {
+  "flavors": [
+   "Klasik Original: 3",
+   "Topping Oreo: 6",
+   "Topping Keju: 3",
+   "Cheese Cake Blueberry: 1",
+   "Bomboloni Classic Vanila: 5",
+   "Saltbread Original: 2",
+   "Isi Nanas: 4"
+  ],
+  "Ringkasan": [
+   [
+    "Ringkasan penjualan",
+    "Nilai",
+    null
+   ],
+   [
+    "Nama toko",
+    "Toko Donat",
+    null
+   ],
+   [
+    "Periode dari",
+    "2026-12-16T00:00:00.000Z",
+    null
+   ],
+   [
+    "Periode sampai",
+    "2026-12-16T00:00:00.000Z",
+    null
+   ],
+   [
+    "Total penjualan",
+    "241000",
+    null
+   ],
+   [
+    "Jumlah transaksi",
+    "2",
+    null
+   ],
+   [
+    "Tunai",
+    "124000",
+    null
+   ],
+   [
+    "QRIS",
+    "117000",
+    null
+   ],
+   [
+    "Jumlah void",
+    "0",
+    null
+   ],
+   [
+    "Nilai void",
+    "0",
+    null
+   ],
+   [
+    "Keterangan",
+    "Hanya berisi data dari perangkat ini.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Transaksi yang dibatalkan tidak masuk total.",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Tanggal",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "2",
+    "241000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Produk",
+    "Jumlah",
+    "Total"
+   ],
+   [
+    "Donat Topping",
+    "6",
+    "54000"
+   ],
+   [
+    "Donat Isi",
+    "4",
+    "32000"
+   ],
+   [
+    "Bomboloni Classic",
+    "5",
+    "50000"
+   ],
+   [
+    "Saltbread",
+    "2",
+    "30000"
+   ],
+   [
+    "Cheese Cake",
+    "1",
+    "35000"
+   ],
+   [
+    "Paket Mix Donat",
+    "1",
+    "40000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Kasir",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "Sari",
+    "2",
+    "241000"
+   ]
+  ],
+  "Transaksi": [
+   [
+    "No. struk",
+    "Tanggal",
+    "Jam (WIB)",
+    "Kasir",
+    "Metode",
+    "Total",
+    "Nilai dibatalkan",
+    "Uang diterima",
+    "Kembalian",
+    "Referensi QRIS",
+    "Status",
+    "Alasan void",
+    "Catatan"
+   ],
+   [
+    "0E5-20261216-001",
+    "2026-12-16T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "Tunai",
+    "124000",
+    null,
+    "200000",
+    "76000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "2026-12-16T00:00:00.000Z",
+    "12:00:00",
+    "Sari",
+    "QRIS",
+    "117000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ]
+  ],
+  "Item": [
+   [
+    "No. struk",
+    "Produk",
+    "Rasa",
+    "Jumlah",
+    "Harga",
+    "Subtotal",
+    "Pcs rasa",
+    "Status",
+    "Jumlah dibatalkan",
+    "Subtotal dibatalkan",
+    "Pcs dibatalkan"
+   ],
+   [
+    "0E5-20261216-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "6",
+    "9000",
+    "54000",
+    "6",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    null,
+    "1",
+    "40000",
+    "40000",
+    null,
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    "Klasik Original",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    "Topping Keju",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Saltbread",
+    "Saltbread Original",
+    "2",
+    "15000",
+    "30000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Bomboloni Classic",
+    "Bomboloni Classic Vanila",
+    "5",
+    "10000",
+    "50000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Cheese Cake",
+    "Cheese Cake Blueberry",
+    "1",
+    "35000",
+    "35000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Donat Isi",
+    "Isi Nanas",
+    "4",
+    "8000",
+    "32000",
+    "4",
+    "Selesai",
+    null,
+    null,
+    null
+   ]
+  ],
+  "Shift": [
+   [
+    "Kasir",
+    "Buka (WIB)",
+    "Tutup (WIB)",
+    "Modal",
+    "Kas seharusnya",
+    "Hitungan",
+    "Selisih",
+    "Status"
+   ],
+   [
+    "Sari",
+    "2026-12-16T07:00:00.000Z",
+    "2026-12-16T21:00:00.000Z",
+    "100000",
+    "224000",
+    "224000",
+    "0",
+    "Ditutup"
+   ]
+  ],
+  "Stok": [
+   [
+    "Tanggal",
+    "Stok induk",
+    "Produksi",
+    "Terjual",
+    "Sisa menurut aplikasi",
+    "Sisa dihitung",
+    "Selisih"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "Donat",
+    "97",
+    "16",
+    "81",
+    "80",
+    "-1"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "Bomboloni",
+    "40",
+    "5",
+    "35",
+    "35",
+    "0"
+   ]
+  ]
+ },
+ "2026-12-17_2026-12-17": {
+  "flavors": [
+   "Topping Blueberry: 2",
+   "Topping Lotus: 5",
+   "Bomboloni Classic Lotus: 3",
+   "Saltbread Legit Gula aren: 2",
+   "Cheese Cake Nanas: 1"
+  ],
+  "Ringkasan": [
+   [
+    "Ringkasan penjualan",
+    "Nilai",
+    null
+   ],
+   [
+    "Nama toko",
+    "Toko Donat",
+    null
+   ],
+   [
+    "Periode dari",
+    "2026-12-17T00:00:00.000Z",
+    null
+   ],
+   [
+    "Periode sampai",
+    "2026-12-17T00:00:00.000Z",
+    null
+   ],
+   [
+    "Total penjualan",
+    "184000",
+    null
+   ],
+   [
+    "Jumlah transaksi",
+    "2",
+    null
+   ],
+   [
+    "Tunai",
+    "45000",
+    null
+   ],
+   [
+    "QRIS",
+    "139000",
+    null
+   ],
+   [
+    "Jumlah void",
+    "1",
+    null
+   ],
+   [
+    "Nilai void",
+    "53000",
+    null
+   ],
+   [
+    "Keterangan",
+    "Hanya berisi data dari perangkat ini.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Transaksi yang dibatalkan tidak masuk total.",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Tanggal",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "2",
+    "184000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Produk",
+    "Jumlah",
+    "Total"
+   ],
+   [
+    "Donat Topping",
+    "7",
+    "115000"
+   ],
+   [
+    "Bomboloni Classic",
+    "3",
+    "27000"
+   ],
+   [
+    "Saltbread Legit",
+    "2",
+    "34000"
+   ],
+   [
+    "Cheese Cake",
+    "1",
+    "8000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Kasir",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "Sari",
+    "2",
+    "184000"
+   ]
+  ],
+  "Transaksi": [
+   [
+    "No. struk",
+    "Tanggal",
+    "Jam (WIB)",
+    "Kasir",
+    "Metode",
+    "Total",
+    "Nilai dibatalkan",
+    "Uang diterima",
+    "Kembalian",
+    "Referensi QRIS",
+    "Status",
+    "Alasan void",
+    "Catatan"
+   ],
+   [
+    "0E5-20261217-001",
+    "2026-12-17T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "QRIS",
+    null,
+    "53000",
+    null,
+    null,
+    null,
+    "DIBATALKAN",
+    "Salah input",
+    null
+   ],
+   [
+    "0E5-20261217-002",
+    "2026-12-17T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "Tunai",
+    "45000",
+    null,
+    "50000",
+    "5000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "2026-12-17T00:00:00.000Z",
+    "15:00:00",
+    "Sari",
+    "QRIS",
+    "139000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ]
+  ],
+  "Item": [
+   [
+    "No. struk",
+    "Produk",
+    "Rasa",
+    "Jumlah",
+    "Harga",
+    "Subtotal",
+    "Pcs rasa",
+    "Status",
+    "Jumlah dibatalkan",
+    "Subtotal dibatalkan",
+    "Pcs dibatalkan"
+   ],
+   [
+    "0E5-20261217-001",
+    "Donat Topping",
+    "Topping Lotus",
+    null,
+    "9000",
+    null,
+    null,
+    "DIBATALKAN",
+    "4",
+    "36000",
+    "4"
+   ],
+   [
+    "0E5-20261217-001",
+    "Saltbread Manis",
+    "Saltbread Manis Gula aren",
+    null,
+    "17000",
+    null,
+    null,
+    "DIBATALKAN",
+    "1",
+    "17000",
+    "1"
+   ],
+   [
+    "0E5-20261217-002",
+    "Donat Topping",
+    "Topping Lotus",
+    "5",
+    "9000",
+    "45000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Bomboloni Classic",
+    "Bomboloni Classic Lotus",
+    "3",
+    "9000",
+    "27000",
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Donat Topping",
+    "Topping Blueberry",
+    "2",
+    "35000",
+    "70000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Cheese Cake",
+    "Cheese Cake Nanas",
+    "1",
+    "8000",
+    "8000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Saltbread Legit",
+    "Saltbread Legit Gula aren",
+    "2",
+    "17000",
+    "34000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ]
+  ],
+  "Shift": [
+   [
+    "Kasir",
+    "Buka (WIB)",
+    "Tutup (WIB)",
+    "Modal",
+    "Kas seharusnya",
+    "Hitungan",
+    "Selisih",
+    "Status"
+   ],
+   [
+    "Sari",
+    "2026-12-17T07:00:00.000Z",
+    "2026-12-17T14:00:00.000Z",
+    "50000",
+    "95000",
+    "93000",
+    "-2000",
+    "Ditutup"
+   ],
+   [
+    "Sari",
+    "2026-12-17T15:00:00.000Z",
+    "2026-12-17T21:00:00.000Z",
+    "60000",
+    "60000",
+    "60000",
+    "0",
+    "Ditutup"
+   ]
+  ],
+  "Stok": [
+   [
+    "Tanggal",
+    "Stok induk",
+    "Produksi",
+    "Terjual",
+    "Sisa menurut aplikasi",
+    "Sisa dihitung",
+    "Selisih"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "Donat",
+    "50",
+    "7",
+    "43",
+    "42",
+    "-1"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "Bomboloni",
+    "20",
+    "3",
+    "17",
+    "17",
+    "0"
+   ]
+  ]
+ },
+ "2026-12-18_2026-12-18": {
+  "flavors": [
+   "Topping Oreo: 5",
+   "Bomboloni Premium Lotus: 3",
+   "Saltbread Original: 1"
+  ],
+  "Ringkasan": [
+   [
+    "Ringkasan penjualan",
+    "Nilai",
+    null
+   ],
+   [
+    "Nama toko",
+    "Toko Donat",
+    null
+   ],
+   [
+    "Periode dari",
+    "2026-12-18T00:00:00.000Z",
+    null
+   ],
+   [
+    "Periode sampai",
+    "2026-12-18T00:00:00.000Z",
+    null
+   ],
+   [
+    "Total penjualan",
+    "94000",
+    null
+   ],
+   [
+    "Jumlah transaksi",
+    "1",
+    null
+   ],
+   [
+    "Tunai",
+    "0",
+    null
+   ],
+   [
+    "QRIS",
+    "94000",
+    null
+   ],
+   [
+    "Jumlah void",
+    "0",
+    null
+   ],
+   [
+    "Nilai void",
+    "0",
+    null
+   ],
+   [
+    "Keterangan",
+    "Hanya berisi data dari perangkat ini.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Transaksi yang dibatalkan tidak masuk total.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Masih ada shift terbuka, jadi angkanya belum final.",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Tanggal",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "1",
+    "94000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Produk",
+    "Jumlah",
+    "Total"
+   ],
+   [
+    "Donat Topping",
+    "5",
+    "45000"
+   ],
+   [
+    "Saltbread",
+    "1",
+    "15000"
+   ],
+   [
+    "Paket 3 Bomboloni Premium",
+    "1",
+    "34000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Kasir",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "Sari",
+    "1",
+    "94000"
+   ]
+  ],
+  "Transaksi": [
+   [
+    "No. struk",
+    "Tanggal",
+    "Jam (WIB)",
+    "Kasir",
+    "Metode",
+    "Total",
+    "Nilai dibatalkan",
+    "Uang diterima",
+    "Kembalian",
+    "Referensi QRIS",
+    "Status",
+    "Alasan void",
+    "Catatan"
+   ],
+   [
+    "0E5-20261218-001",
+    "2026-12-18T00:00:00.000Z",
+    "18:00:00",
+    "Sari",
+    "QRIS",
+    "94000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ]
+  ],
+  "Item": [
+   [
+    "No. struk",
+    "Produk",
+    "Rasa",
+    "Jumlah",
+    "Harga",
+    "Subtotal",
+    "Pcs rasa",
+    "Status",
+    "Jumlah dibatalkan",
+    "Subtotal dibatalkan",
+    "Pcs dibatalkan"
+   ],
+   [
+    "0E5-20261218-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "5",
+    "9000",
+    "45000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Paket 3 Bomboloni Premium",
+    null,
+    "1",
+    "34000",
+    "34000",
+    null,
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Paket 3 Bomboloni Premium",
+    "Bomboloni Premium Lotus",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Saltbread",
+    "Saltbread Original",
+    "1",
+    "15000",
+    "15000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ]
+  ],
+  "Shift": [
+   [
+    "Kasir",
+    "Buka (WIB)",
+    "Tutup (WIB)",
+    "Modal",
+    "Kas seharusnya",
+    "Hitungan",
+    "Selisih",
+    "Status"
+   ],
+   [
+    "Sari",
+    "2026-12-18T18:00:00.000Z",
+    null,
+    "70000",
+    null,
+    null,
+    null,
+    "MASIH TERBUKA"
+   ]
+  ],
+  "Stok": [
+   [
+    "Tanggal",
+    "Stok induk",
+    "Produksi",
+    "Terjual",
+    "Sisa menurut aplikasi",
+    "Sisa dihitung",
+    "Selisih"
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "Donat",
+    "30",
+    "5",
+    "25",
+    null,
+    null
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "Bomboloni",
+    "10",
+    "3",
+    "7",
+    null,
+    null
+   ]
+  ]
+ },
+ "2026-12-19_2026-12-19": {
+  "flavors": [
+   "Topping Oreo: 2",
+   "Bomboloni Classic Lotus: 1"
+  ],
+  "Ringkasan": [
+   [
+    "Ringkasan penjualan",
+    "Nilai",
+    null
+   ],
+   [
+    "Nama toko",
+    "Toko Donat",
+    null
+   ],
+   [
+    "Periode dari",
+    "2026-12-19T00:00:00.000Z",
+    null
+   ],
+   [
+    "Periode sampai",
+    "2026-12-19T00:00:00.000Z",
+    null
+   ],
+   [
+    "Total penjualan",
+    "27000",
+    null
+   ],
+   [
+    "Jumlah transaksi",
+    "1",
+    null
+   ],
+   [
+    "Tunai",
+    "27000",
+    null
+   ],
+   [
+    "QRIS",
+    "0",
+    null
+   ],
+   [
+    "Jumlah void",
+    "1",
+    null
+   ],
+   [
+    "Nilai void",
+    "9000",
+    null
+   ],
+   [
+    "Keterangan",
+    "Hanya berisi data dari perangkat ini.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Transaksi yang dibatalkan tidak masuk total.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Masih ada shift terbuka, jadi angkanya belum final.",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Tanggal",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "1",
+    "27000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Produk",
+    "Jumlah",
+    "Total"
+   ],
+   [
+    "Donat Topping",
+    "2",
+    "18000"
+   ],
+   [
+    "Bomboloni Classic",
+    "1",
+    "9000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Kasir",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "Sari",
+    "1",
+    "27000"
+   ]
+  ],
+  "Transaksi": [
+   [
+    "No. struk",
+    "Tanggal",
+    "Jam (WIB)",
+    "Kasir",
+    "Metode",
+    "Total",
+    "Nilai dibatalkan",
+    "Uang diterima",
+    "Kembalian",
+    "Referensi QRIS",
+    "Status",
+    "Alasan void",
+    "Catatan"
+   ],
+   [
+    "0E5-20261219-001",
+    "2026-12-19T00:00:00.000Z",
+    "00:20:00",
+    "Sari",
+    "Tunai",
+    "27000",
+    null,
+    "50000",
+    "23000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-002",
+    "2026-12-19T00:00:00.000Z",
+    "00:20:00",
+    "Sari",
+    "QRIS",
+    null,
+    "9000",
+    null,
+    null,
+    null,
+    "DIBATALKAN",
+    "Salah input",
+    null
+   ]
+  ],
+  "Item": [
+   [
+    "No. struk",
+    "Produk",
+    "Rasa",
+    "Jumlah",
+    "Harga",
+    "Subtotal",
+    "Pcs rasa",
+    "Status",
+    "Jumlah dibatalkan",
+    "Subtotal dibatalkan",
+    "Pcs dibatalkan"
+   ],
+   [
+    "0E5-20261219-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "2",
+    "9000",
+    "18000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-001",
+    "Bomboloni Classic",
+    "Bomboloni Classic Lotus",
+    "1",
+    "9000",
+    "9000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-002",
+    "Donat Topping",
+    "Topping Keju",
+    null,
+    "9000",
+    null,
+    null,
+    "DIBATALKAN",
+    "1",
+    "9000",
+    "1"
+   ]
+  ],
+  "Shift": [
+   [
+    "Kasir",
+    "Buka (WIB)",
+    "Tutup (WIB)",
+    "Modal",
+    "Kas seharusnya",
+    "Hitungan",
+    "Selisih",
+    "Status"
+   ],
+   [
+    "Sari",
+    "2026-12-18T18:00:00.000Z",
+    null,
+    "70000",
+    null,
+    null,
+    null,
+    "MASIH TERBUKA"
+   ]
+  ],
+  "Stok": [
+   [
+    "Tanggal",
+    "Stok induk",
+    "Produksi",
+    "Terjual",
+    "Sisa menurut aplikasi",
+    "Sisa dihitung",
+    "Selisih"
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "Donat",
+    "20",
+    "2",
+    "18",
+    null,
+    null
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "Bomboloni",
+    "8",
+    "1",
+    "7",
+    null,
+    null
+   ]
+  ]
+ },
+ "2026-12-16_2026-12-19": {
+  "flavors": [
+   "Klasik Original: 3",
+   "Topping Oreo: 13",
+   "Topping Keju: 3",
+   "Cheese Cake Blueberry: 1",
+   "Topping Blueberry: 2",
+   "Bomboloni Classic Vanila: 5",
+   "Topping Lotus: 5",
+   "Bomboloni Classic Lotus: 4",
+   "Bomboloni Premium Lotus: 3",
+   "Saltbread Original: 3",
+   "Saltbread Legit Gula aren: 2",
+   "Isi Nanas: 4",
+   "Cheese Cake Nanas: 1"
+  ],
+  "Ringkasan": [
+   [
+    "Ringkasan penjualan",
+    "Nilai",
+    null
+   ],
+   [
+    "Nama toko",
+    "Toko Donat",
+    null
+   ],
+   [
+    "Periode dari",
+    "2026-12-16T00:00:00.000Z",
+    null
+   ],
+   [
+    "Periode sampai",
+    "2026-12-19T00:00:00.000Z",
+    null
+   ],
+   [
+    "Total penjualan",
+    "546000",
+    null
+   ],
+   [
+    "Jumlah transaksi",
+    "6",
+    null
+   ],
+   [
+    "Tunai",
+    "196000",
+    null
+   ],
+   [
+    "QRIS",
+    "350000",
+    null
+   ],
+   [
+    "Jumlah void",
+    "2",
+    null
+   ],
+   [
+    "Nilai void",
+    "62000",
+    null
+   ],
+   [
+    "Keterangan",
+    "Hanya berisi data dari perangkat ini.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Transaksi yang dibatalkan tidak masuk total.",
+    null
+   ],
+   [
+    "Keterangan",
+    "Masih ada shift terbuka, jadi angkanya belum final.",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Tanggal",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "2",
+    "241000"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "2",
+    "184000"
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "1",
+    "94000"
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "1",
+    "27000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Produk",
+    "Jumlah",
+    "Total"
+   ],
+   [
+    "Donat Topping",
+    "20",
+    "232000"
+   ],
+   [
+    "Donat Isi",
+    "4",
+    "32000"
+   ],
+   [
+    "Bomboloni Classic",
+    "9",
+    "86000"
+   ],
+   [
+    "Saltbread",
+    "3",
+    "45000"
+   ],
+   [
+    "Saltbread Legit",
+    "2",
+    "34000"
+   ],
+   [
+    "Cheese Cake",
+    "2",
+    "43000"
+   ],
+   [
+    "Paket Mix Donat",
+    "1",
+    "40000"
+   ],
+   [
+    "Paket 3 Bomboloni Premium",
+    "1",
+    "34000"
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    "Kasir",
+    "Transaksi",
+    "Total"
+   ],
+   [
+    "Sari",
+    "6",
+    "546000"
+   ]
+  ],
+  "Transaksi": [
+   [
+    "No. struk",
+    "Tanggal",
+    "Jam (WIB)",
+    "Kasir",
+    "Metode",
+    "Total",
+    "Nilai dibatalkan",
+    "Uang diterima",
+    "Kembalian",
+    "Referensi QRIS",
+    "Status",
+    "Alasan void",
+    "Catatan"
+   ],
+   [
+    "0E5-20261216-001",
+    "2026-12-16T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "Tunai",
+    "124000",
+    null,
+    "200000",
+    "76000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "2026-12-16T00:00:00.000Z",
+    "12:00:00",
+    "Sari",
+    "QRIS",
+    "117000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-001",
+    "2026-12-17T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "QRIS",
+    null,
+    "53000",
+    null,
+    null,
+    null,
+    "DIBATALKAN",
+    "Salah input",
+    null
+   ],
+   [
+    "0E5-20261217-002",
+    "2026-12-17T00:00:00.000Z",
+    "07:00:00",
+    "Sari",
+    "Tunai",
+    "45000",
+    null,
+    "50000",
+    "5000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "2026-12-17T00:00:00.000Z",
+    "15:00:00",
+    "Sari",
+    "QRIS",
+    "139000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "2026-12-18T00:00:00.000Z",
+    "18:00:00",
+    "Sari",
+    "QRIS",
+    "94000",
+    null,
+    null,
+    null,
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-001",
+    "2026-12-19T00:00:00.000Z",
+    "00:20:00",
+    "Sari",
+    "Tunai",
+    "27000",
+    null,
+    "50000",
+    "23000",
+    null,
+    "Selesai",
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-002",
+    "2026-12-19T00:00:00.000Z",
+    "00:20:00",
+    "Sari",
+    "QRIS",
+    null,
+    "9000",
+    null,
+    null,
+    null,
+    "DIBATALKAN",
+    "Salah input",
+    null
+   ]
+  ],
+  "Item": [
+   [
+    "No. struk",
+    "Produk",
+    "Rasa",
+    "Jumlah",
+    "Harga",
+    "Subtotal",
+    "Pcs rasa",
+    "Status",
+    "Jumlah dibatalkan",
+    "Subtotal dibatalkan",
+    "Pcs dibatalkan"
+   ],
+   [
+    "0E5-20261216-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "6",
+    "9000",
+    "54000",
+    "6",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    null,
+    "1",
+    "40000",
+    "40000",
+    null,
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    "Klasik Original",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Paket Mix Donat",
+    "Topping Keju",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-001",
+    "Saltbread",
+    "Saltbread Original",
+    "2",
+    "15000",
+    "30000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Bomboloni Classic",
+    "Bomboloni Classic Vanila",
+    "5",
+    "10000",
+    "50000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Cheese Cake",
+    "Cheese Cake Blueberry",
+    "1",
+    "35000",
+    "35000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261216-002",
+    "Donat Isi",
+    "Isi Nanas",
+    "4",
+    "8000",
+    "32000",
+    "4",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-001",
+    "Donat Topping",
+    "Topping Lotus",
+    null,
+    "9000",
+    null,
+    null,
+    "DIBATALKAN",
+    "4",
+    "36000",
+    "4"
+   ],
+   [
+    "0E5-20261217-001",
+    "Saltbread Manis",
+    "Saltbread Manis Gula aren",
+    null,
+    "17000",
+    null,
+    null,
+    "DIBATALKAN",
+    "1",
+    "17000",
+    "1"
+   ],
+   [
+    "0E5-20261217-002",
+    "Donat Topping",
+    "Topping Lotus",
+    "5",
+    "9000",
+    "45000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Bomboloni Classic",
+    "Bomboloni Classic Lotus",
+    "3",
+    "9000",
+    "27000",
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Donat Topping",
+    "Topping Blueberry",
+    "2",
+    "35000",
+    "70000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Cheese Cake",
+    "Cheese Cake Nanas",
+    "1",
+    "8000",
+    "8000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261217-003",
+    "Saltbread Legit",
+    "Saltbread Legit Gula aren",
+    "2",
+    "17000",
+    "34000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "5",
+    "9000",
+    "45000",
+    "5",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Paket 3 Bomboloni Premium",
+    null,
+    "1",
+    "34000",
+    "34000",
+    null,
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Paket 3 Bomboloni Premium",
+    "Bomboloni Premium Lotus",
+    null,
+    null,
+    null,
+    "3",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261218-001",
+    "Saltbread",
+    "Saltbread Original",
+    "1",
+    "15000",
+    "15000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-001",
+    "Donat Topping",
+    "Topping Oreo",
+    "2",
+    "9000",
+    "18000",
+    "2",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-001",
+    "Bomboloni Classic",
+    "Bomboloni Classic Lotus",
+    "1",
+    "9000",
+    "9000",
+    "1",
+    "Selesai",
+    null,
+    null,
+    null
+   ],
+   [
+    "0E5-20261219-002",
+    "Donat Topping",
+    "Topping Keju",
+    null,
+    "9000",
+    null,
+    null,
+    "DIBATALKAN",
+    "1",
+    "9000",
+    "1"
+   ]
+  ],
+  "Shift": [
+   [
+    "Kasir",
+    "Buka (WIB)",
+    "Tutup (WIB)",
+    "Modal",
+    "Kas seharusnya",
+    "Hitungan",
+    "Selisih",
+    "Status"
+   ],
+   [
+    "Sari",
+    "2026-12-16T07:00:00.000Z",
+    "2026-12-16T21:00:00.000Z",
+    "100000",
+    "224000",
+    "224000",
+    "0",
+    "Ditutup"
+   ],
+   [
+    "Sari",
+    "2026-12-17T07:00:00.000Z",
+    "2026-12-17T14:00:00.000Z",
+    "50000",
+    "95000",
+    "93000",
+    "-2000",
+    "Ditutup"
+   ],
+   [
+    "Sari",
+    "2026-12-17T15:00:00.000Z",
+    "2026-12-17T21:00:00.000Z",
+    "60000",
+    "60000",
+    "60000",
+    "0",
+    "Ditutup"
+   ],
+   [
+    "Sari",
+    "2026-12-18T18:00:00.000Z",
+    null,
+    "70000",
+    null,
+    null,
+    null,
+    "MASIH TERBUKA"
+   ]
+  ],
+  "Stok": [
+   [
+    "Tanggal",
+    "Stok induk",
+    "Produksi",
+    "Terjual",
+    "Sisa menurut aplikasi",
+    "Sisa dihitung",
+    "Selisih"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "Donat",
+    "97",
+    "16",
+    "81",
+    "80",
+    "-1"
+   ],
+   [
+    "2026-12-16T00:00:00.000Z",
+    "Bomboloni",
+    "40",
+    "5",
+    "35",
+    "35",
+    "0"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "Donat",
+    "50",
+    "7",
+    "43",
+    "42",
+    "-1"
+   ],
+   [
+    "2026-12-17T00:00:00.000Z",
+    "Bomboloni",
+    "20",
+    "3",
+    "17",
+    "17",
+    "0"
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "Donat",
+    "30",
+    "5",
+    "25",
+    null,
+    null
+   ],
+   [
+    "2026-12-18T00:00:00.000Z",
+    "Bomboloni",
+    "10",
+    "3",
+    "7",
+    null,
+    null
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "Donat",
+    "20",
+    "2",
+    "18",
+    null,
+    null
+   ],
+   [
+    "2026-12-19T00:00:00.000Z",
+    "Bomboloni",
+    "8",
+    "1",
+    "7",
+    null,
+    null
+   ]
+  ]
+ }
+}

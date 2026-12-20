@@ -23,18 +23,13 @@ class _OpenShiftScreenState extends ConsumerState<OpenShiftScreen> {
     final user = ref.read(sessionProvider);
     final cash = _openingCash;
     if (user == null || cash == null) return;
-    final stock = ref.read(stockRepositoryProvider);
     setState(() => _busy = true);
     try {
       await ref
           .read(shiftRepositoryProvider)
           .openShift(user: user, openingCash: cash);
-      final hasProduction = await stock.hasProductionToday();
-      if (!mounted) return;
-      if (hasProduction) {
-        popIfCurrent(context);
-      } else {
-        replaceIfCurrent(context, const StockScreen(firstProduction: true));
+      if (mounted) {
+        replaceIfCurrent(context, const StockScreen(afterOpenShift: true));
       }
     } catch (e) {
       if (!mounted) return;

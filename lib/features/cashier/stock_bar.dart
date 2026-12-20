@@ -4,14 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/providers.dart';
 
 /// Sisa tiap stok induk, sudah dikurangi isi keranjang. Selalu terlihat di atas
-/// layar kasir, di semua tab.
+/// layar kasir, di semua tab. Sisa menu lain ada di kotak rasanya.
 class StockBar extends ConsumerWidget {
   const StockBar({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stock = ref.watch(availabilityProvider(null));
-    if (stock == null) return const SizedBox.shrink();
+    final levels = stock?.sharedLevels ?? const [];
+    if (stock == null || levels.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Container(
@@ -27,7 +28,7 @@ class StockBar extends ConsumerWidget {
           child: Row(
             spacing: 24,
             children: [
-              for (final level in stock.levels.values)
+              for (final level in levels)
                 Text(
                   'Sisa ${level.name} ${stock.left(level.stockItemId)}',
                   style: theme.textTheme.titleMedium?.copyWith(

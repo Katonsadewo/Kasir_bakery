@@ -202,7 +202,7 @@ class MenuCatalog {
   final Map<String, CatalogFlavor> flavors;
 
   /// Lihat [Availability.stockItemOf].
-  final Map<String, String?> stockItemOf;
+  final Map<String, String> stockItemOf;
 
   /// Yang membuat [cart] tidak bisa dibayar: harga lama, rasa yang pindah sub
   /// kategori, berhenti dijual, atau isi paket yang salah. Ganti nama saja

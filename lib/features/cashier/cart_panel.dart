@@ -225,10 +225,7 @@ class _CartLineRow extends ConsumerWidget {
   Widget _singleRow(BuildContext context, WidgetRef ref, CartNotifier notifier) {
     final stock = ref.watch(availabilityProvider(null));
     final canAdd = stock != null &&
-        stock.flavorBlock(
-                productId: line.productId,
-                flavorId: line.flavors.single.flavorId) ==
-            null;
+        stock.flavorBlock(line.flavors.single.flavorId) == null;
     return Row(
       children: [
         Expanded(

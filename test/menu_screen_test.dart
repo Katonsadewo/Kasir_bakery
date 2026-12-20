@@ -107,11 +107,11 @@ void main() {
     await app.close();
   });
 
-  testWidgets('tambah Saltbread dan rasanya, lalu terjual saat stok 0',
+  testWidgets('Saltbread baru: redup, isi produksi, lalu terjual',
       (tester) async {
     final app = await openMenu(tester, size: phone);
     await app.tapText('Tambah menu lain');
-    expect(find.textContaining('Tanpa hitungan stok'), findsOneWidget);
+    expect(find.textContaining('Tiap rasa punya stok sendiri'), findsOneWidget);
     expect(isEnabled(tester, 'Simpan'), isFalse);
     await app.type(field('Nama menu'), '  ');
     expect(isEnabled(tester, 'Simpan'), isFalse);
@@ -137,10 +137,30 @@ void main() {
     expect(inside(section('Saltbread'), 'Original'), findsOneWidget);
     expect(find.textContaining('Belum tampil'), findsNothing);
 
+    expect(find.textContaining('Isi produksinya di Stok hari ini'),
+        findsOneWidget);
+
     await sellAsCashier(app);
     expect(find.text('Sisa Donat 0'), findsOneWidget);
     await app.openTab('Saltbread');
+    expect(inTile('Saltbread Original', 'Stok habis'),
+        findsOneWidget);
+    expect(inkOf(tester, 'Saltbread Original').onTap, isNull);
+
+    await app.tap(find.byTooltip('Stok hari ini'));
+    final input = find.descendant(
+        of: find
+            .ancestor(
+                of: find.text('Saltbread Original'), matching: find.byType(Row))
+            .first,
+        matching: find.byType(TextField));
+    await app.reveal(find.text('Saltbread Original'));
+    await app.type(input, '3');
+    await app.tapText('Simpan produksi');
+    await app.tapText('Selesai');
+    expect(inTile('Saltbread Original', 'Sisa 3'), findsOneWidget);
     await app.tap(tile('Saltbread Original'));
+    expect(inTile('Saltbread Original', 'Sisa 2'), findsOneWidget);
     await app.tapText(pay(15000));
     await app.tapText('Uang pas');
     await app.tapText('Selesai');
@@ -686,16 +706,29 @@ void main() {
     await app.close();
   });
 
+  testWidgets('pindah rasa yang masih bersisa ke Donat: sisanya disebut',
+      (tester) async {
+    final app = await openMenu(tester,
+        stock: {'Donat': 3}, arrange: (shop) => shop.addSaltbread(stock: 4));
+    await moreMenu(app, 'Saltbread Original', 'Ubah rasa');
+    await app.tapText('Sub kategori: Saltbread');
+    await app.tap(inside(find.byType(AlertDialog), 'Topping'));
+    expect(find.textContaining('memakai stok Donat. Sisa 4 pcs di stok lamanya'),
+        findsOneWidget);
+    await app.tapText('Simpan');
+    await app.back();
+    await app.tapText('Stok hari ini');
+    expect(find.text('Sisa dari rasa yang sudah pindah'), findsOneWidget);
+    expect(find.text('Sisa 4'), findsOneWidget);
+    await app.close();
+  });
+
   testWidgets('layar stok: rasa menu lain bisa ditandai habis',
       (tester) async {
     final app = await AppTester.start(tester,
-        size: tablet, arrange: (shop) => shop.addSaltbread());
+        size: const Size(1280, 4000),
+        arrange: (shop) => shop.addSaltbread(stock: 2));
     await app.tapText('Stok hari ini');
-    await tester.scrollUntilVisible(find.text('Saltbread'), 300,
-        scrollable: find
-            .descendant(
-                of: find.byType(ListView), matching: find.byType(Scrollable))
-            .first);
     await app.tap(find.text('Habis').last);
     expect(find.text('Tersimpan: Saltbread Original habis hari ini.'),
         findsOneWidget);

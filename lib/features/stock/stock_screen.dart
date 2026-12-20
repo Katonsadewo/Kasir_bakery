@@ -10,28 +10,64 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/info_card.dart';
 import '../../data/providers.dart';
 
-enum _Mode { production, correction }
+enum _Mode {
+  production(
+    label: 'Tambah produksi',
+    save: 'Simpan produksi',
+    saved: 'Produksi tersimpan.',
+    help: 'Isi jumlah yang baru selesai dibuat. Angkanya ditambahkan ke stok.',
+  ),
+  discard(
+    label: 'Dibuang',
+    save: 'Simpan yang dibuang',
+    saved: 'Yang dibuang tersimpan.',
+    help: 'Isi jumlah yang basi atau rusak lalu dibuang. Stoknya berkurang dan '
+        'tercatat sebagai dibuang di laporan.',
+  ),
+  correction(
+    label: 'Koreksi',
+    save: 'Simpan koreksi',
+    saved: 'Koreksi tersimpan.',
+    help: 'Hanya untuk memperbaiki salah ketik produksi. Isi jumlah yang harus '
+        'dikurangi. Yang basi atau rusak dicatat di Dibuang.',
+  );
 
-/// Stok induk hari ini (tambah produksi atau koreksi salah ketik), dan tanda
-/// habis per rasa.
+  const _Mode({
+    required this.label,
+    required this.save,
+    required this.saved,
+    required this.help,
+  });
+
+  final String label;
+  final String save;
+  final String saved;
+  final String help;
+}
+
+/// Semua stok dengan pergerakannya hari ini: tambah produksi, catat yang
+/// dibuang, atau koreksi salah ketik. Di bawahnya tanda habis per rasa.
 class StockScreen extends ConsumerStatefulWidget {
-  const StockScreen({super.key, this.firstProduction = false});
+  const StockScreen({super.key, this.afterOpenShift = false});
 
-  /// Muncul setelah buka shift karena produksi hari ini masih kosong.
-  final bool firstProduction;
+  /// Muncul setelah buka shift, untuk memeriksa sisa yang terbawa.
+  final bool afterOpenShift;
 
   @override
   ConsumerState<StockScreen> createState() => _StockScreenState();
 }
 
 class _StockScreenState extends ConsumerState<StockScreen> {
-  /// Isian per mode dan id stok induk. Disimpan di sini, dan terpisah per mode,
+  /// Isian per mode dan id stok. Disimpan di sini, dan terpisah per mode,
   /// supaya tidak hilang saat stok berubah dan tidak tertukar tandanya.
   final _inputs = {
     for (final mode in _Mode.values) mode: <String, TextEditingController>{},
   };
   _Mode _mode = _Mode.production;
   bool _busy = false;
+
+  /// Sudah ada yang disimpan sejak layar ini dibuka.
+  bool _saved = false;
 
   /// Id rasa yang tandanya sedang disimpan, supaya ketuk ganda diabaikan.
   final _marking = <String>{};
@@ -47,6 +83,13 @@ class _StockScreenState extends ConsumerState<StockScreen> {
   TextEditingController _inputOf(String stockItemId) =>
       _inputs[_mode]!.putIfAbsent(stockItemId, TextEditingController.new);
 
+  /// Yang berhenti dijual tidak diproduksi lagi. Yang telanjur diisi tetap
+  /// tampil, supaya tidak ada isian tersembunyi yang ikut tersimpan.
+  bool _takesInput(StockLevel level) =>
+      level.onSale ||
+      _mode != _Mode.production ||
+      _inputOf(level.stockItemId).text.isNotEmpty;
+
   /// Jumlah yang diisi (lebih dari 0) untuk satu mode.
   Map<String, int> _filled(_Mode mode) => {
         for (final MapEntry(:key, :value) in _inputs[mode]!.entries)
@@ -55,32 +98,46 @@ class _StockScreenState extends ConsumerState<StockScreen> {
 
   Future<void> _save() async {
     final actor = ref.read(sessionProvider);
-    if (actor == null) return;
+    if (actor == null || _busy) return;
     final mode = _mode;
-    final sign = mode == _Mode.correction ? -1 : 1;
+    final filled = _filled(mode);
+    if (mode == _Mode.discard && !await _confirmDiscard(filled)) return;
+    if (!mounted) return;
+
+    final stock = ref.read(stockRepositoryProvider);
     setState(() => _busy = true);
     try {
-      await ref.read(stockRepositoryProvider).addProduction(
-            actor: actor,
-            changes: _filled(mode).map((id, qty) => MapEntry(id, sign * qty)),
-          );
+      await switch (mode) {
+        _Mode.production => stock.addProduction(actor: actor, changes: filled),
+        _Mode.discard => stock.discard(actor: actor, quantities: filled),
+        _Mode.correction => stock.addProduction(
+            actor: actor, changes: filled.map((id, qty) => MapEntry(id, -qty))),
+      };
       if (!mounted) return;
       for (final input in _inputs[mode]!.values) {
         input.clear();
       }
-      showMessage(
-          context,
-          mode == _Mode.correction
-              ? 'Koreksi tersimpan.'
-              : 'Produksi tersimpan.');
-      if (widget.firstProduction) {
-        popIfCurrent(context);
-        return;
-      }
+      _saved = true;
+      if (isCurrentScreen(context)) showMessage(context, mode.saved);
     } catch (e) {
       if (mounted) showMessage(context, messageOf(e));
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  Future<bool> _confirmDiscard(Map<String, int> quantities) {
+    final levels = ref.read(todayStockProvider).valueOrNull ?? const {};
+    return askConfirm(
+      context,
+      title: 'Catat sebagai dibuang?',
+      message: [
+        for (final MapEntry(key: id, value: qty) in quantities.entries)
+          '${levels[id]?.name}: $qty pcs',
+        '',
+        'Stoknya berkurang dan catatannya tidak bisa dihapus.',
+      ].join('\n'),
+      action: 'Catat',
+    );
   }
 
   /// Langsung tersimpan, terpisah dari isian produksi.
@@ -120,6 +177,9 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     final levels = stockState.valueOrNull;
     final soldOut = soldOutState.valueOrNull;
     final error = menuState.error ?? stockState.error ?? soldOutState.error;
+    final sections = ref.watch(stockSectionsProvider);
+    final canSell =
+        levels?.values.any((l) => l.onSale && l.available > 0) ?? false;
     final unsaved = _Mode.values.any((m) => _filled(m).isNotEmpty);
 
     return PopScope(
@@ -129,84 +189,102 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Stok hari ini')),
-        body: menu == null || levels == null || soldOut == null
+        body: menu == null || sections == null || soldOut == null
             ? Center(
                 child: error == null
                     ? const CircularProgressIndicator()
                     : Text(messageOf(error)))
-            : _body(menu, levels, soldOut),
-        // Tanpa isian tidak ada yang perlu disimpan: tanda habis sudah
-        // tersimpan. Tombol mati di sini dikira tandanya belum tersimpan.
-        bottomNavigationBar: unsaved || _busy
-            ? BottomAction(
-                label: _mode == _Mode.correction
-                    ? 'Simpan koreksi'
-                    : 'Simpan produksi',
-                onPressed: _busy || _filled(_mode).isEmpty ? null : _save,
-              )
-            : BottomAction(
-                label: 'Selesai',
-                onPressed: () => popIfCurrent(context),
-              ),
+            : _body(menu, sections, soldOut, canSell: canSell),
+        bottomNavigationBar:
+            _bottomAction(unsaved: unsaved, canSell: canSell),
       ),
     );
   }
 
-  Widget _body(
-      MenuData menu, Map<String, StockLevel> levels, Set<String> soldOut) {
+  Widget _bottomAction({required bool unsaved, required bool canSell}) {
+    if (unsaved || _busy) {
+      final empty = _filled(_mode).isEmpty;
+      final others = [
+        for (final mode in _Mode.values)
+          if (_filled(mode).isNotEmpty) mode.label,
+      ];
+      return BottomAction(
+        label: _mode.save,
+        note: empty && others.isNotEmpty
+            ? 'Isian ${others.join(' dan ')} belum disimpan.'
+            : null,
+        onPressed: _busy || empty ? null : _save,
+      );
+    }
+    if (widget.afterOpenShift && !_saved) {
+      return canSell
+          ? BottomAction(label: 'Lewati', onPressed: () => popIfCurrent(context))
+          : BottomAction(
+              label: _mode.save,
+              note: 'Belum ada stok yang bisa dijual.',
+              onPressed: null,
+            );
+    }
+    // Tanpa isian tidak ada yang perlu disimpan: tanda habis sudah tersimpan.
+    // Tombol mati di sini dikira tandanya belum tersimpan.
+    return BottomAction(
+        label: 'Selesai', onPressed: () => popIfCurrent(context));
+  }
+
+  Widget _body(MenuData menu, List<StockSection> sections, Set<String> soldOut,
+      {required bool canSell}) {
     final text = Theme.of(context).textTheme;
-    final correction = _mode == _Mode.correction;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (widget.firstProduction) ...[
+            if (widget.afterOpenShift) ...[
               InfoCard(
-                'Shift sudah dibuka, tetapi produksi hari ini belum diisi. '
-                '${levels.values.map((l) => l.name).join(' atau ')} dengan '
-                'stok 0 tidak bisa dijual. Kalau '
-                'belum ada, isi nanti lewat menu Stok hari ini.',
+                canSell
+                    ? 'Di bawah ini stok yang masih ada. Isi produksi baru, '
+                        'catat yang dibuang, atau lewati.'
+                    : 'Belum ada stok, jadi belum ada yang bisa dijual. Isi '
+                        'produksi dulu. Kalau belum ada, kembali dan isi nanti '
+                        'lewat Stok hari ini.',
+                title: 'Shift sudah dibuka',
               ),
               const SizedBox(height: 16),
             ],
-            SegmentedButton<_Mode>(
-              style: SegmentedButton.styleFrom(
-                  minimumSize: const Size(0, 48)),
-              segments: const [
-                ButtonSegment(
-                    value: _Mode.production,
-                    label: Text('Tambah produksi')),
-                ButtonSegment(
-                    value: _Mode.correction, label: Text('Koreksi')),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final mode in _Mode.values)
+                  ChoiceChip(
+                    label: Text(mode.label),
+                    selected: _mode == mode,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected:
+                        _busy ? null : (_) => setState(() => _mode = mode),
+                  ),
               ],
-              selected: {_mode},
-              onSelectionChanged: _busy
-                  ? null
-                  : (selected) => setState(() => _mode = selected.first),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              correction
-                  ? 'Hanya untuk memperbaiki salah ketik. Isi jumlah '
-                      'yang harus dikurangi dari stok dibuat.'
-                  : 'Isi jumlah yang baru selesai dibuat. Angkanya '
-                      'ditambahkan ke stok hari ini.',
-              style: correction
-                  ? TextStyle(color: Theme.of(context).colorScheme.error)
-                  : null,
             ),
             const SizedBox(height: 8),
-            for (final level in levels.values)
-              _StockRow(
-                key: ValueKey((_mode, level.stockItemId)),
-                level: level,
-                input: _inputOf(level.stockItemId),
-                sign: correction ? '-' : '+',
-                enabled: !_busy,
-                onChanged: () => setState(() {}),
-              ),
+            Text(_mode.help),
+            const SizedBox(height: 8),
+            for (final StockSection(:title, :levels) in sections) ...[
+              if (title != null) ...[
+                const SizedBox(height: 16),
+                Text(title, style: text.titleLarge),
+              ],
+              for (final level in levels)
+                _StockRow(
+                  key: ValueKey((_mode, level.stockItemId)),
+                  level: level,
+                  input: _takesInput(level)
+                      ? _inputOf(level.stockItemId)
+                      : null,
+                  sign: _mode == _Mode.production ? '+' : '-',
+                  enabled: !_busy,
+                  onChanged: () => setState(() {}),
+                ),
+            ],
             const Divider(height: 32),
             Text('Rasa hari ini', style: text.titleLarge),
             const Text('Tandai Habis kalau satu rasa tidak bisa dijual lagi '
@@ -244,13 +322,17 @@ class _StockRow extends StatelessWidget {
   });
 
   final StockLevel level;
-  final TextEditingController input;
+
+  /// Null bila stok ini tidak bisa diisi.
+  final TextEditingController? input;
   final String sign;
   final bool enabled;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final input = this.input;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -259,33 +341,47 @@ class _StockRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(level.name,
-                    style: Theme.of(context).textTheme.titleMedium),
-                Text('Produksi ${level.produced} · Terjual ${level.sold} · '
-                    'Sisa ${level.available}'),
+                Text(level.name, style: text.titleMedium),
+                Text([
+                  'Sisa kemarin ${level.carried}',
+                  'Produksi ${level.produced}',
+                  'Terjual ${level.sold}',
+                  'Dibuang ${level.discarded}',
+                  if (level.adjusted != 0)
+                    'Penyesuaian hitungan '
+                        '${level.adjusted > 0 ? '+' : ''}${level.adjusted}',
+                ].join(' · ')),
+                Text('Sisa ${level.available}', style: text.titleSmall),
+                if (level.isRetired)
+                  const Text('Rasanya sudah memakai stok lain. Catat dibuang, '
+                      'atau hitung saat tutup shift.')
+                else if (!level.onSale)
+                  const Text('Berhenti dijual'),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 112,
-            child: TextField(
-              controller: input,
-              enabled: enabled,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(4),
-              ],
-              decoration: InputDecoration(
-                hintText: '0',
-                prefixText: '$sign ',
-                border: const OutlineInputBorder(),
+          if (input != null) ...[
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 112,
+              child: TextField(
+                controller: input,
+                enabled: enabled,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                decoration: InputDecoration(
+                  hintText: '0',
+                  prefixText: '$sign ',
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => onChanged(),
               ),
-              onChanged: (_) => onChanged(),
             ),
-          ),
+          ],
         ],
       ),
     );

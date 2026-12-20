@@ -5,6 +5,7 @@ import 'package:excel_community/excel_community.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/ids.dart';
+import 'package:kasir_donat/core/time.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/export/report_excel.dart';
 import 'package:kasir_donat/data/providers.dart';
@@ -82,6 +83,7 @@ void main() {
 
   Future<String> dump() async => [
         for (final TableInfo table in [
+          db.stockItems,
           db.categories,
           db.products,
           db.flavors,
@@ -189,7 +191,8 @@ void main() {
       expect((await shop.level('Bomboloni')).available, 0);
     });
 
-    test('menu lain terjual saat stok 0, dengan satu tab per menu', () async {
+    test('menu lain: stok sendiri per rasa, dengan satu tab per menu',
+        () async {
       await shop.addSaltbread();
       final cake = await shop.menu
           .addCategory(actor: shop.owner, name: 'Cheese Cake');
@@ -202,6 +205,12 @@ void main() {
       expect((tab.id, tab.showTitles), (cake.categoryId, false));
       expect(tab.singles.single.name, 'Cheese Cake');
 
+      // Langsung punya stok, mulai dari 0, jadi belum bisa dijual.
+      final bread = shop.flavors['Saltbread Original']!;
+      expect(bread.stockItemId, menuId('stock', bread.id));
+      await expectLater(shop.sell([shop.single('Saltbread Original', 1)]),
+          throwsApp('Stok Saltbread Original tinggal 0'));
+      await shop.produce({'Saltbread Original': 2, 'Cheese Cake Blueberry': 5});
       final id = await shop.sell([
         shop.single('Saltbread Original', 2),
         shop.single('Cheese Cake Blueberry', 1),
@@ -214,27 +223,80 @@ void main() {
           receipt.items
               .expand((i) => i.flavors)
               .map((f) => (f.flavorName, f.stockItemId)),
-          [('Saltbread Original', null), ('Cheese Cake Blueberry', null)]);
+          [
+            ('Saltbread Original', bread.stockItemId),
+            (
+              'Cheese Cake Blueberry',
+              shop.flavors['Cheese Cake Blueberry']!.stockItemId
+            ),
+          ]);
       expect((await shop.level('Donat')).sold, 0);
 
       final report =
           await shop.reports.daily(actor: shop.owner, businessDate: '2026-12-19');
       expect(report.total, 65000);
-      expect(report.stock, isEmpty);
+      expect(report.stock.map((s) => (s.name, s.closing)),
+          [('Saltbread Original', 0), ('Cheese Cake Blueberry', 4)]);
       expect(report.products.map((p) => p.name), ['Saltbread', 'Cheese Cake']);
 
       // Tetap bisa ditandai habis untuk hari ini.
-      await shop.markSoldOut('Saltbread Original');
-      await expectLater(shop.sell([shop.single('Saltbread Original', 1)]),
+      await shop.markSoldOut('Cheese Cake Blueberry');
+      await expectLater(shop.sell([shop.single('Cheese Cake Blueberry', 1)]),
           throwsApp('ditandai habis'));
     });
 
-    test('tanpa hitungan stok tetap ada batas wajar', () async {
+    test('satu rasa menu lain habis tidak memengaruhi rasa lain', () async {
+      await shop.addSaltbread(stock: 1);
+      await addFlavor('Saltbread', 'Keju');
+      await shop.readMenu();
+      await shop.produce({'Saltbread Keju': 3});
+      await shop.sell([shop.single('Saltbread Original', 1)]);
+      await expectLater(shop.sell([shop.single('Saltbread Original', 1)]),
+          throwsApp('Saltbread Original'));
+      await shop.sell([shop.single('Saltbread Keju', 3)]);
+      expect((await shop.level('Saltbread Keju')).available, 0);
+    });
+
+    test('daftar stok: induk dulu, lalu menu lain per kategori', () async {
       await shop.addSaltbread();
-      await shop.sell([shop.single('Saltbread Original', maxUntrackedPcs)]);
-      await expectLater(
-          shop.sell([shop.single('Saltbread Original', maxUntrackedPcs + 1)]),
-          throwsApp('Saltbread Original paling banyak 999 pcs'));
+      await shop.menu.addCategory(actor: shop.owner, name: 'Kopi');
+      await shop.readMenu();
+      await addFlavor('Kopi', 'Susu');
+      await addFlavor('Saltbread', 'Keju');
+      await shop.readMenu();
+      Future<List<(String?, List<String>)>> sections() async => [
+            for (final s in stockSections(
+                (await shop.stock.levels(businessDateOf(shop.now))).values))
+              (s.title, [for (final l in s.levels) l.name]),
+          ];
+      Future<void> expectSections(List<(String?, List<String>)> expected) async {
+        final actual = await sections();
+        expect(actual.map((s) => s.$1), expected.map((s) => s.$1));
+        expect(actual.map((s) => s.$2), expected.map((s) => s.$2));
+      }
+
+      await expectSections([
+        (null, ['Donat', 'Bomboloni']),
+        ('Saltbread', ['Saltbread Original', 'Saltbread Keju']),
+        ('Kopi', ['Kopi Susu']),
+      ]);
+      // Yang berhenti dijual tetap tampil selama bersisa.
+      await shop.produce({'Saltbread Keju': 2});
+      await sellSub('Saltbread', false);
+      shop.now = wib(20, 8);
+      await shop.discard({'Saltbread Keju': 1});
+      shop.now = wib(21, 8);
+      await expectSections([
+        (null, ['Donat', 'Bomboloni']),
+        ('Saltbread', ['Saltbread Keju']),
+        ('Kopi', ['Kopi Susu']),
+      ]);
+      await shop.discard({'Saltbread Keju': 1});
+      shop.now = wib(22, 8);
+      await expectSections([
+        (null, ['Donat', 'Bomboloni']),
+        ('Kopi', ['Kopi Susu']),
+      ]);
     });
 
     test('id induk yang salah atau milik paket ditolak', () async {
@@ -481,7 +543,7 @@ void main() {
     test('checkout campuran: beda harga, beda induk, paket, dan menu lain',
         () async {
       await shop.produce({'Donat': 20, 'Bomboloni': 10});
-      await shop.addSaltbread();
+      await shop.addSaltbread(stock: 2);
       await edit('Topping Pistacio', price: 13000);
       await shop.readMenu();
       final id = await shop.sell([
@@ -616,8 +678,9 @@ void main() {
 
     test('keterangan untuk form', () async {
       await shop.addSaltbread();
-      FlavorMove? move(FullMenu m, String label, String to) =>
-          m.moveOf(flavorId: flavor(label), toId: product(to));
+      var levels = await shop.stock.levels('2026-12-19');
+      FlavorMove? move(FullMenu m, String label, String to) => m.moveOf(
+          flavorId: flavor(label), toId: product(to), levels: levels);
       final m = await menu();
       expect(move(m, 'Topping Oreo', 'Donat Topping'), isNull);
       expect(move(m, 'Topping Oreo', 'Paket 3 Topping'), isNull);
@@ -629,9 +692,15 @@ void main() {
           'Setelah dipindah, rasa ini memakai stok Bomboloni. '
           'Penjualan lama tetap di stok Donat.');
       expect(move(m, 'Topping Oreo', 'Saltbread')!.stockNote,
-          contains('tanpa hitungan stok'));
+          'Setelah dipindah, rasa ini memakai stoknya sendiri, sekarang 0 pcs. '
+          'Penjualan lama tetap di stok Donat.');
       expect(move(m, 'Saltbread Original', 'Donat Klasik')!.stockNote,
           'Setelah dipindah, rasa ini memakai stok Donat.');
+      await shop.produce({'Saltbread Original': 4});
+      levels = await shop.stock.levels('2026-12-19');
+      final leftover = move(m, 'Saltbread Original', 'Donat Klasik')!;
+      expect(leftover.ownStock, 4);
+      expect(leftover.stockNote, contains('Sisa 4 pcs di stok lamanya'));
 
       for (final name in ['Vanila', 'Coklat']) {
         await sellFlavor('Bomboloni Classic $name', false);
@@ -649,6 +718,108 @@ void main() {
       // Yang dipindah sendiri sudah tidak dijual, jadi tidak ada akibatnya.
       expect(move(last, 'Bomboloni Classic Vanila', 'Donat Klasik')!
           .hiddenBundles, isEmpty);
+    });
+  });
+
+  group('Pindah rasa antara menu lain dan Donat', () {
+    /// Setiap rasa punya tepat satu stok terpakai, dan stok milik rasa selalu
+    /// bernama sama dengan labelnya.
+    Future<void> expectStockRules() async {
+      final m = await menu();
+      final names = {
+        for (final i in await db.select(db.stockItems).get()) i.id: i.name,
+      };
+      for (final s in m.singles) {
+        for (final f in s.flavors) {
+          final used = m.catalog.stockItemOf[f.id];
+          expect(used, s.category.stockItemId ?? menuId('stock', f.id));
+          expect(names, contains(used));
+          if (f.stockItemId case final own?) {
+            expect(names[own], s.labelOf(f));
+          }
+        }
+        if (s.category.stockItemId case final shared?) {
+          expect(names[shared], s.category.name);
+        }
+      }
+    }
+
+    test('dua arah: stok lama tetap, dan dipakai lagi saat kembali', () async {
+      await shop.produce({'Donat': 10});
+      await shop.addSaltbread(stock: 6);
+      await shop.sell([shop.single('Saltbread Original', 2)]);
+      final own = shop.flavors['Saltbread Original']!.stockItemId!;
+
+      await edit('Saltbread Original', to: 'Donat Klasik', name: 'Asin');
+      await expectStockRules();
+      await shop.readMenu();
+      await shop.sell([shop.single('Klasik Asin', 3)]);
+      expect((await shop.level('Donat')).available, 7);
+      var levels = await shop.stock.levels('2026-12-19');
+      final left = levels[own]!;
+      expect((left.name, left.available, left.isRetired, left.onSale),
+          ('Klasik Asin', 4, true, false));
+      final last = stockSections(levels.values).last;
+      expect((last.title, last.levels.single.stockItemId),
+          ('Sisa dari rasa yang sudah pindah', own));
+
+      // Sisanya ikut dihitung sampai 0, atau dibuang.
+      final shift = (await shop.shifts.watchOpenShift().first)!.shift;
+      expect((await shop.shifts.stockItemsToCount(shift.id)).map((i) => i.name),
+          ['Donat', 'Klasik Asin']);
+      await shop.discard({'Klasik Asin': 1});
+
+      await edit('Klasik Asin', to: 'Saltbread');
+      await expectStockRules();
+      await shop.readMenu();
+      await shop.sell([shop.single('Saltbread Asin', 3)]);
+      levels = await shop.stock.levels('2026-12-19');
+      expect((levels[own]!.available, levels[own]!.isRetired), (0, false));
+      expect((await shop.level('Donat')).available, 7);
+    });
+
+    test('Donat ke menu lain, lalu antar menu lain membawa stoknya', () async {
+      await shop.produce({'Donat': 10});
+      await shop.addSaltbread();
+      await shop.sell([shop.single('Topping Oreo', 2)]);
+      await edit('Topping Oreo', to: 'Saltbread');
+      await expectStockRules();
+      await shop.readMenu();
+      expect((await shop.level('Donat')).available, 8);
+      await expectLater(shop.sell([shop.single('Saltbread Oreo', 1)]),
+          throwsApp('Stok Saltbread Oreo tinggal 0'));
+      await shop.produce({'Saltbread Oreo': 5});
+
+      await shop.menu.addCategory(actor: shop.owner, name: 'Kue');
+      await shop.readMenu();
+      final move = (await menu()).moveOf(
+          flavorId: flavor('Saltbread Oreo'),
+          toId: product('Kue'),
+          levels: await shop.stock.levels('2026-12-19'))!;
+      expect((move.changesStock, move.stockNote), (false, null));
+      await edit('Saltbread Oreo', to: 'Kue');
+      await expectStockRules();
+      await shop.readMenu();
+      expect((await shop.level('Kue Oreo')).available, 5);
+      await shop.sell([shop.single('Kue Oreo', 5)]);
+    });
+
+    test('ganti nama rasa, sub kategori, dan kategori ikut ke nama stok',
+        () async {
+      await shop.addSaltbread(stock: 3);
+      final id = shop.flavors['Saltbread Original']!.stockItemId!;
+      final category = shop.products['Saltbread']!.categoryId!;
+      Future<String> name() async =>
+          (await shop.stock.levels('2026-12-19'))[id]!.name;
+      await rename('Saltbread Original', 'Polos');
+      expect(await name(), 'Saltbread Polos');
+      await renameCategory(category, 'Roti');
+      expect(await name(), 'Roti Polos');
+      await addSub(category, 'Manis');
+      await renameSub('Saltbread', 'Asin');
+      expect(await name(), 'Roti Asin Polos');
+      await expectStockRules();
+      expect((await shop.stock.levels('2026-12-19'))[id]!.available, 3);
     });
   });
 
@@ -1032,6 +1203,8 @@ void main() {
             'Perbarui pesanan dulu.',
         'Topping Keju di Paket 3 Topping sudah pindah ke Donat Klasik. '
             'Ganti rasanya.',
+        // Langsung dihitung ke stok barunya.
+        'Stok Bomboloni tinggal 0, pesanan ini butuh 2.',
       ]);
       expect(container.read(cartOutdatedProvider), isTrue);
       const qris = PaymentInput.qris();
@@ -1094,17 +1267,18 @@ void main() {
       await settle();
       expect(labels(), ['Klasik', 'Topping', 'Bomboloni', 'Saltbread']);
 
-      // Tanpa hitungan stok: bisa ditambah walau tidak ada produksi.
-      final bread = product('Saltbread');
+      final bread = flavor('Saltbread Original');
+      await shop.produce({'Saltbread Original': 5});
+      await settle();
       await notifier().addSingle(shop.singles['Saltbread']!,
           shop.flavors['Saltbread Original']!, qty: 2);
       final stock = container.read(availabilityProvider(null))!;
-      expect((stock.tracksStock(bread), stock.leftFor(bread)), (false, 997));
-      expect(stock.tracksStock(product('Donat Topping')), isTrue);
+      expect((stock.leftFor(bread), stock.levelOf(bread)!.isShared), (3, false));
+      expect(stock.sharedLevels.map((l) => l.name), ['Donat', 'Bomboloni']);
       await expectLater(
           notifier().setSingleQty(shop.singles['Saltbread']!,
-              shop.flavors['Saltbread Original']!, 1000),
-          throwsApp('paling banyak 999'));
+              shop.flavors['Saltbread Original']!, 6),
+          throwsApp('Stok Saltbread Original tinggal 5'));
 
       await sellSub('Saltbread', false);
       await settle();

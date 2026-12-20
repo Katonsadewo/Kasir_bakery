@@ -37,8 +37,8 @@ void main() {
       expect(cart.qtyOf('oreo'), 4);
       expect(cart.qtyOf('oreo', exceptLineId: 'paket'), 2);
       expect(cart.flavorTotals, {'oreo': 4, 'keju': 1});
-      expect(cart.stockTotals({'topping': 'donat'}), {'donat': 5});
-      expect(cart.stockTotals({'topping': 'donat'}, exceptLineId: 'paket'),
+      expect(cart.stockTotals({'oreo': 'donat', 'keju': 'donat'}), {'donat': 5});
+      expect(cart.stockTotals({'oreo': 'donat', 'keju': 'donat'}, exceptLineId: 'paket'),
           {'donat': 2});
     });
 
@@ -90,7 +90,10 @@ void main() {
                 stockItemId: 'donat', name: 'Donat', produced: donat, sold: 0),
           },
           soldOut: soldOut,
-          stockItemOf: const {'klasik': 'donat', 'topping': 'donat'},
+          stockItemOf: {
+            for (final id in ['gula', 'susu', 'oreo', 'keju', 'vanila'])
+              id: 'donat',
+          },
         );
     BundleSelection add(BundleSelection s, String id, String product,
             {Availability? from}) =>
@@ -127,9 +130,9 @@ void main() {
     test('Klasik dan Topping berbagi sisa Donat, bukan per rasa', () {
       final two = stock(2);
       var s = add(empty, 'gula', 'klasik', from: two);
-      expect(s.leftOf('topping', two), 1);
+      expect(s.leftOf('oreo', two), 1);
       s = add(s, 'oreo', 'topping', from: two);
-      expect(s.leftOf('topping', two), 0);
+      expect(s.leftOf('oreo', two), 0);
       expect(s.missingOf('topping'), 1);
       expect(s.canAdd(flavorId: 'keju', productId: 'topping', stock: two),
           isFalse);

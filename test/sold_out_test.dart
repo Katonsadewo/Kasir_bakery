@@ -116,7 +116,7 @@ void main() {
                   stockItemId: id, name: name, produced: qty, sold: 0),
           },
           soldOut: soldOut,
-          stockItemOf: const {'klasik': 'd', 'topping': 'd', 'classic': 'b'},
+          stockItemOf: const {'gula': 'd', 'oreo': 'd', 'keju': 'd', 'vanila': 'b'},
           inCart: inCart,
         );
     const mixDonat = <BundleItemInfo>[
@@ -141,12 +141,12 @@ void main() {
     test('sisa dikurangi isi keranjang, tidak pernah minus', () {
       final s = stock(inCart: {'d': 4, 'b': 12});
       expect((s.left('d'), s.left('b')), (6, 0));
-      expect((s.leftFor('topping'), s.leftFor('tidak ada')), (6, 0));
+      expect((s.leftFor('oreo'), s.leftFor('tidak ada')), (6, 0));
     });
 
     test('rasa: alasan tidak bisa dipilih', () {
       String? block(Availability s) =>
-          s.flavorBlock(productId: 'topping', flavorId: 'oreo');
+          s.flavorBlock('oreo');
       expect(block(stock(donat: 1)), isNull);
       expect(block(stock(bomboloni: 0)), isNull);
       expect(block(stock(donat: 0)), 'Stok Donat habis');
@@ -172,23 +172,43 @@ void main() {
           isNull);
     });
 
-    test('tanpa hitungan stok punya jatah sendiri; stok tak dikenal = 0', () {
+    test('menu lain: stok per rasa, rasa lain tidak terpengaruh', () {
       const s = Availability(
-        levels: {},
-        soldOut: {},
-        stockItemOf: {'roti': null, 'kue': null, 'salah': 'hilang'},
-        inCart: {'roti': 999},
+        levels: {
+          'sa': StockLevel(
+              stockItemId: 'sa', name: 'Roti A', flavorId: 'a',
+              produced: 2, sold: 0),
+          'sb': StockLevel(
+              stockItemId: 'sb', name: 'Roti B', flavorId: 'b',
+              produced: 3, sold: 3),
+          'sc': StockLevel(
+              stockItemId: 'sc', name: 'Roti C', flavorId: 'c',
+              produced: 2, sold: 0),
+        },
+        soldOut: {'c'},
+        stockItemOf: {'a': 'sa', 'b': 'sb', 'c': 'sc', 'salah': 'hilang'},
       );
-      String? block(String id) =>
-          s.flavorBlock(productId: id, flavorId: 'rasa');
-      expect((s.leftFor('roti'), s.leftFor('kue')), (0, 999));
-      expect(block('kue'), isNull);
-      expect(block('roti'), 'Sudah 999 pcs di pesanan');
-      expect(block('salah'), 'Stok tidak dikenal habis');
-      expect(block('tidak ada'), 'Stok tidak dikenal habis');
+      expect(s.flavorBlock('a'), isNull);
+      expect(s.flavorBlock('b'), 'Stok habis');
+      expect(s.flavorBlock('c'), 'Habis hari ini');
+      expect(s.flavorBlock('salah'), 'Stok tidak dikenal habis');
+      expect(s.flavorBlock('tidak ada'), 'Stok tidak dikenal habis');
+      expect(s.sharedLevels, isEmpty);
+      expect(s.levelOf('a')!.name, 'Roti A');
+
+      // Paket dari rasa dengan stok masing-masing: dijumlahkan, tanpa yang
+      // ditandai habis.
+      BundleItemInfo item(int qty) => (
+            productId: 'roti',
+            name: 'Roti',
+            qty: qty,
+            flavorIds: ['a', 'b', 'c'],
+          );
+      expect(s.bundleBlock([item(2)]), isNull);
+      expect(s.bundleBlock([item(3)]), 'Stok Roti tinggal 2, perlu 3');
     });
 
-    test('jenis yang tidak dikenal tidak bisa dijual', () {
+    test('rasa yang tidak dikenal tidak bisa dijual', () {
       const cart = Cart(id: 'a', lines: [
         CartLine(
           id: 'x',

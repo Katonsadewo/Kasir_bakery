@@ -90,12 +90,12 @@ void main() {
               s.name,
               s.level.produced,
               s.level.sold,
-              s.level.available,
+              s.expected,
               s.counted,
               s.difference
             )),
         [
-          ('Donat', 60, 15, 45, 50, 5),
+          ('Donat', 60, 15, 45, 50, -1),
           ('Bomboloni', 5, 0, 5, 4, -1),
         ]);
     // Sisa dihitung masih dari shift pertama; penandanya shift kedua.
@@ -108,7 +108,9 @@ void main() {
     );
     final done = await report();
     expect(done.hasOpenShift, isFalse);
-    expect(done.stock.map((s) => s.difference), everyElement(0));
+    // Shift kedua menemukan 45 (aplikasi 44) dan 5 (aplikasi 4).
+    expect(done.stock.map((s) => (s.counted, s.difference, s.closing)),
+        [(45, 0, 45), (5, 0, 5)]);
   });
 
   test('menurut tanggal transaksi, juga penanda shift terbuka', () async {

@@ -35,6 +35,17 @@ class ShiftSummary {
   int get expectedCash => openingCash + cashSales;
 }
 
+/// Shift yang baru ditutup beserta hasil hitung stoknya, untuk ditampilkan
+/// setelah tersimpan.
+class ClosedShift {
+  const ClosedShift(this.shift, this.stock);
+
+  final Shift shift;
+
+  /// Semua stok yang dihitung, dalam urutan tampil.
+  final List<StockCount> stock;
+}
+
 class ShiftRepository {
   ShiftRepository(
     this._db, {
@@ -122,18 +133,18 @@ class ShiftRepository {
     );
   }
 
-  /// Stok induk yang sisanya wajib diisi saat menutup shift ini.
-  /// Tanggalnya mengikuti saat shift dibuka, walau ditutup lewat tengah malam.
+  /// Stok yang sisanya wajib diisi saat menutup shift ini; lihat
+  /// [StockRepository.itemsToCount].
   Future<List<StockItemName>> stockItemsToCount(String shiftId) async =>
-      _stock.producedItems(
-          businessDateOf((await _shiftById(shiftId)).openedAt));
+      _stock.itemsToCount(await _shiftById(shiftId));
 
   /// Selisih = hitungan kasir - kas yang diharapkan. Kasir hanya bisa menutup
   /// shift miliknya; owner bisa menutup shift siapa saja (misal kasir lupa).
   /// Siapa pun yang menutup, keranjang harus kosong dulu.
   ///
-  /// [leftovers] = sisa per id stok induk, tepat untuk [stockItemsToCount].
-  Future<Shift> closeShift({
+  /// [leftovers] = sisa per id stok, tepat untuk [stockItemsToCount]. Stok
+  /// menjadi sama dengan hitungan ini.
+  Future<ClosedShift> closeShift({
     required User actor,
     required String shiftId,
     required int countedCash,
@@ -154,8 +165,8 @@ class ShiftRepository {
             'Masih ada pesanan yang belum dibayar. Selesaikan atau kosongkan dulu.');
       }
 
-      await _stock.addLeftovers(
-          businessDate: businessDateOf(shift.openedAt), leftovers: leftovers);
+      final counts =
+          await _stock.addCounts(shift: shift, leftovers: leftovers);
 
       final expected = (await summaryOf(shiftId)).expectedCash;
       final difference = countedCash - expected;
@@ -173,8 +184,11 @@ class ShiftRepository {
         'counted_cash': countedCash,
         'cash_difference': difference,
         'leftovers': leftovers,
+        'stock_differences': {
+          for (final c in counts) c.stockItemId: c.difference,
+        },
       });
-      return _shiftById(shiftId);
+      return ClosedShift(await _shiftById(shiftId), counts);
     });
   }
 

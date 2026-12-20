@@ -37,7 +37,8 @@ class FlavorGrid extends StatelessWidget {
             sliver: SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: scaler.scale(16) * 10,
-                // Cukup untuk gambar, nama dua baris, dan alasan dua baris.
+                // Cukup untuk gambar, nama dua baris, dan sisa atau alasan dua
+                // baris.
                 mainAxisExtent: 32 +
                     math.max(_imageSize, scaler.scale(14) * 1.5) +
                     scaler.scale(16) * 3 +
@@ -117,15 +118,16 @@ class FlavorTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stock = ref.watch(availabilityProvider(null));
     if (stock == null) return const SizedBox.shrink();
-    final productId = single.product.id;
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final qty =
         ref.watch(cartProvider).valueOrNull?.singleLineOf(flavor.id)?.qty ?? 0;
     final soldOut = stock.isSoldOut(flavor.id);
-    final block =
-        stock.flavorBlock(productId: productId, flavorId: flavor.id);
-    final maxQty = qty + (soldOut ? 0 : stock.leftFor(productId));
+    final block = stock.flavorBlock(flavor.id);
+    final left = stock.leftFor(flavor.id);
+    final maxQty = qty + (soldOut ? 0 : left);
+    // Sisa stok induk sudah ada di bar atas.
+    final ownStock = stock.levelOf(flavor.id)?.isShared == false;
     void confirmMark() => _confirmMark(context, ref, !soldOut);
 
     return MergeSemantics(
@@ -190,7 +192,7 @@ class FlavorTile extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: Text(block ?? '',
+                        child: Text(block ?? (ownStock ? 'Sisa $left' : ''),
                             maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
                       if (qty > 0)

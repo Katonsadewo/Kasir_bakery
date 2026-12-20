@@ -17,10 +17,15 @@ class Users extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Stok induk: Donat dan Bomboloni. Semua stok dihitung di sini, bukan per rasa.
+/// Stok induk sebuah kategori (Donat, Bomboloni), atau stok milik satu rasa di
+/// menu lain. Namanya selalu mengikuti nama kategori atau label rasanya.
 class StockItems extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
+
+  /// Catatan sebelum tanggal bisnis ini tidak ikut dihitung ke stok sekarang,
+  /// karena dulu stok mulai dari 0 tiap hari. Null = semua dihitung.
+  TextColumn get carryFrom => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   IntColumn get createdAt => integer()();
@@ -30,14 +35,14 @@ class StockItems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Donat, Bomboloni, atau menu lain. Satu-satunya penentu stok induk untuk
-/// semua sub kategori dan rasa di dalamnya.
+/// Donat, Bomboloni, atau menu lain.
 @DataClassName('Category')
 class Categories extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
 
-  /// Null = tanpa hitungan stok.
+  /// Stok induk untuk semua rasa di dalamnya. Null = tiap rasa punya stok
+  /// sendiri; lihat [Flavors.stockItemId].
   TextColumn get stockItemId =>
       text().nullable().references(StockItems, #id)();
 
@@ -87,6 +92,11 @@ class Products extends Table {
 class Flavors extends Table {
   TextColumn get id => text()();
   TextColumn get productId => text().references(Products, #id)();
+
+  /// Stok milik rasa ini sendiri, dipakai bila kategorinya tanpa stok induk.
+  /// Tetap terisi setelah rasanya pindah ke Donat atau Bomboloni.
+  TextColumn get stockItemId =>
+      text().nullable().references(StockItems, #id)();
   TextColumn get name => text()();
   IntColumn get price => integer()(); // per pcs
   IntColumn get color => integer()(); // ARGB
@@ -164,16 +174,23 @@ class SaleItems extends Table {
 
 @TableIndex(name: 'idx_sif_sale_item', columns: {#saleItemId})
 @TableIndex(name: 'idx_sif_flavor', columns: {#flavorId})
+// Memuat qty, supaya stok dari semua tanggal dijumlahkan dari indeks saja.
+@TableIndex(
+    name: 'idx_sif_stock_date', columns: {#stockItemId, #businessDate, #qty})
 class SaleItemFlavors extends Table {
   TextColumn get id => text()();
   TextColumn get saleItemId => text().references(SaleItems, #id)();
   TextColumn get flavorId => text().references(Flavors, #id)();
   TextColumn get flavorName => text()(); // salinan, mis. "Topping Oreo"
 
-  /// Salinan stok induk saat dijual, supaya riwayat stok tidak ikut berubah
-  /// bila menu diubah. Null = tanpa hitungan stok.
+  /// Salinan stok yang dipakai saat dijual, supaya riwayat stok tidak ikut
+  /// berubah bila menu diubah. Null hanya pada penjualan lama menu lain, dari
+  /// sebelum semua menu punya stok.
   TextColumn get stockItemId =>
       text().nullable().references(StockItems, #id)();
+
+  /// Salinan sales.business_date, yang tidak pernah berubah.
+  TextColumn get businessDate => text()();
   IntColumn get qty => integer()();
 
   @override
@@ -194,15 +211,23 @@ class Payments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Hanya ditambah, tidak pernah ditimpa. Stok terjual dihitung dari penjualan.
+/// Hanya ditambah, tidak pernah ditimpa. Stok sekarang = semua produksi -
+/// dibuang + penyesuaian di sini, dikurangi yang terjual di [SaleItemFlavors].
 @TableIndex(
     name: 'idx_stock_days_item_date', columns: {#stockItemId, #businessDate})
 class StockDays extends Table {
   TextColumn get id => text()();
   TextColumn get stockItemId => text().references(StockItems, #id)();
   TextColumn get businessDate => text()();
+
+  /// Produksi, atau koreksi salah ketik (boleh minus).
   IntColumn get producedQty => integer().withDefault(const Constant(0))();
+  IntColumn get discardedQty => integer().withDefault(const Constant(0))();
+
+  /// Sisa yang dihitung kasir saat tutup shift, dan selisihnya dengan stok saat
+  /// itu. Hitungan lama tanpa selisih hanya catatan.
   IntColumn get leftoverQty => integer().nullable()();
+  IntColumn get adjustmentQty => integer().nullable()();
   TextColumn get deviceId => text()();
   IntColumn get createdAt => integer()();
 

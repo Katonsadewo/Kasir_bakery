@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/app_exception.dart';
 import 'package:kasir_donat/core/ids.dart';
+import 'package:kasir_donat/core/time.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
 import 'package:kasir_donat/data/repositories/device_repository.dart';
@@ -65,8 +66,8 @@ class TestShop {
     };
   }
 
-  /// Menu lain tanpa hitungan stok, dengan satu rasa.
-  Future<void> addSaltbread() async {
+  /// Menu lain dengan satu rasa, yang stoknya sendiri diisi [stock].
+  Future<void> addSaltbread({int stock = 0}) async {
     final product = await menu.addCategory(actor: owner, name: 'Saltbread');
     await menu.addFlavor(
         actor: owner,
@@ -75,19 +76,34 @@ class TestShop {
         price: 15000,
         color: defaultFlavorColor);
     await readMenu();
+    if (stock > 0) await produce({'Saltbread Original': stock});
   }
 
   SingleWithFlavors singleOf(String flavor) => singles.values
       .firstWhere((s) => s.product.id == flavors[flavor]!.productId);
 
-  /// Produksi atau koreksi per stok induk: Donat, Bomboloni.
+  /// Produksi atau koreksi per nama stok, misal Donat atau Saltbread Original.
   Future<void> produce(Map<String, int> changes) => stock.addProduction(
         actor: owner,
         changes: counts(changes),
       );
 
   Future<StockLevel> level(String stockItem) async =>
-      (await stock.levels('2026-12-19'))[menuId('stock', stockItem)]!;
+      (await stock.levels(businessDateOf(now)))[_stockId(stockItem)]!;
+
+  Future<void> discard(Map<String, int> quantities) =>
+      stock.discard(actor: sari, quantities: counts(quantities));
+
+  /// Menutup shift yang terbuka dengan kas pas. [leftovers] per nama stok.
+  Future<ClosedShift> close(Map<String, int> leftovers, {User? actor}) async {
+    final shift = (await shifts.watchOpenShift().first)!.shift;
+    return shifts.closeShift(
+      actor: actor ?? owner,
+      shiftId: shift.id,
+      countedCash: (await shifts.summaryOf(shift.id)).expectedCash,
+      leftovers: counts(leftovers),
+    );
+  }
 
   Future<void> markSoldOut(String flavor, {bool soldOut = true, User? actor}) =>
       stock.setFlavorSoldOut(
@@ -136,9 +152,13 @@ class TestShop {
       sales.checkout(
           cashier: cashier ?? sari, cart: cart(lines), payment: payment);
 
-  /// Nama stok induk -> jumlah menjadi id stok induk -> jumlah.
+  /// Nama stok -> jumlah menjadi id stok -> jumlah. Setelah menu diubah, baca
+  /// ulang dulu dengan [readMenu].
   Map<String, int> counts(Map<String, int> byName) =>
-      byName.map((name, qty) => MapEntry(menuId('stock', name), qty));
+      byName.map((name, qty) => MapEntry(_stockId(name), qty));
+
+  String _stockId(String name) =>
+      flavors[name]?.stockItemId ?? menuId('stock', name);
 
   Future<User> addCashier(String name, String pin) =>
       auth.addUser(actor: owner, name: name, role: roleCashier, pin: pin);

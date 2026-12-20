@@ -93,10 +93,16 @@ final businessDateProvider = Provider<String>((ref) {
   return businessDateOf(now);
 });
 
-/// Stok hari ini per id stok induk, dalam urutan tampil.
+/// Stok sekarang per id stok, termasuk sisa yang terbawa, dalam urutan tampil.
 final todayStockProvider = StreamProvider<Map<String, StockLevel>>((ref) => ref
     .watch(stockRepositoryProvider)
     .watchLevels(ref.watch(businessDateProvider)));
+
+/// Stok yang perlu tampil di layar stok, per kelompok; null selama dimuat.
+final stockSectionsProvider = Provider<List<StockSection>?>((ref) {
+  final levels = ref.watch(todayStockProvider).valueOrNull;
+  return levels == null ? null : stockSections(levels.values);
+});
 
 /// Id rasa yang ditandai habis hari ini. Mengubahnya lewat
 /// [StockRepository.setFlavorSoldOut].
@@ -148,7 +154,7 @@ final activeOwnersProvider = Provider<List<User>>((ref) => [
 final openShiftProvider = StreamProvider<ShiftWithUser?>(
     (ref) => ref.watch(shiftRepositoryProvider).watchOpenShift());
 
-/// Stok induk yang sisanya wajib diisi saat menutup shift [shiftId].
+/// Stok yang sisanya wajib diisi saat menutup shift [shiftId].
 final stockItemsToCountProvider = FutureProvider.autoDispose
     .family<List<StockItemName>, String>((ref, shiftId) =>
         ref.watch(shiftRepositoryProvider).stockItemsToCount(shiftId));
