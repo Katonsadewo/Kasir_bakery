@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme.dart';
+import '../../core/widgets/flavor_image.dart';
 import '../../core/widgets/info_card.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
-import 'flavor_image.dart';
+import '../../domain/flavor_shape.dart';
 import 'menu_form.dart';
 import 'menu_widgets.dart';
 import 'price_form_screens.dart';
@@ -143,7 +145,7 @@ class _FlavorFormScreenState extends ConsumerState<FlavorFormScreen> {
           OutlinedButton.icon(
             onPressed: () => _pickSubcategory(menu),
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
+              minimumSize: const Size.fromHeight(60),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             ),
             iconAlignment: IconAlignment.end,
@@ -158,7 +160,10 @@ class _FlavorFormScreenState extends ConsumerState<FlavorFormScreen> {
         const SizedBox(height: 16),
         Row(
           children: [
-            FlavorImage(color: _color, size: 72),
+            FlavorImage(
+                shape: single?.shape ?? FlavorShape.other,
+                color: _color,
+                size: 72),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -261,7 +266,8 @@ class _ColorOption extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? Icon(Icons.check, color: isDark ? Colors.white : Colors.black)
+                  ? Icon(Icons.check,
+                      color: isDark ? AppColors.surface : AppColors.ink)
                   : null,
             ),
           ),

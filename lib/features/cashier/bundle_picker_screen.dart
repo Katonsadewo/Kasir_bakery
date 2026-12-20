@@ -4,11 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_exception.dart';
 import '../../core/format.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/app_header.dart';
+import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
-import '../../core/widgets/qty_stepper.dart';
+import '../../core/widgets/flavor_image.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
 import '../../domain/cart.dart';
+import 'bundle_box.dart';
+import 'bundle_tab.dart';
+import 'flavor_tile_layout.dart';
 
 /// Memilih rasa isi paket: baris baru, atau mengubah baris [line].
 class BundlePickerScreen extends ConsumerStatefulWidget {
@@ -41,121 +47,239 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
     }
   }
 
-  /// Stoknya dipakai bersama, jadi sisanya cukup ditulis sekali per jenis.
-  bool _isShared(Flavor flavor, Availability stock) =>
-      stock.levelOf(flavor.id)?.isShared ?? false;
+  List<SingleWithFlavors> _singlesOf(BundleItemInfo item) => [
+        for (final single in widget.menu.singles)
+          if (single.product.id == item.productId) single,
+      ];
 
-  /// Sudah dikurangi pilihan di layar ini.
-  Widget _sharedStock(Flavor flavor, Availability stock) =>
-      Text('Sisa stok ${stock.levelOf(flavor.id)!.name} '
-          '${_selection.leftOf(flavor.id, stock)}');
+  List<BundleSlot> get _slots => [
+        for (final item in widget.bundle.items)
+          for (final single in _singlesOf(item)) ...[
+            for (final flavor in single.flavors)
+              for (var i = 0; i < _selection.qtyOf(flavor.id); i++)
+                (
+                  kind: single.name,
+                  name: single.labelOf(flavor),
+                  shape: single.shape,
+                  color: flavor.color,
+                  onRemove: _busy
+                      ? null
+                      : () => setState(
+                          () => _selection = _selection.remove(flavor.id)),
+                ),
+            for (var i = 0; i < _selection.missingOf(item.productId); i++)
+              (
+                kind: single.name,
+                name: null,
+                shape: single.shape,
+                color: 0,
+                onRemove: null,
+              ),
+          ],
+      ];
 
-  Widget _flavorRow(SingleWithFlavors single, Flavor flavor, Availability stock) {
+  Widget _tile(SingleWithFlavors single, Flavor flavor, Availability stock,
+      FlavorTileLayout layout) {
     final productId = single.product.id;
     final name = single.labelOf(flavor);
     final qty = _selection.qtyOf(flavor.id);
-    final soldOut = stock.isSoldOut(flavor.id);
+    final isFull = _selection.missingOf(productId) <= 0;
     final left = _selection.leftOf(flavor.id, stock);
-    final outOfStock = qty == 0 && left == 0;
+    final reason = BlockLabel.reasonOf(stock, flavor.id, left: left);
     final canAdd = !_busy &&
         _selection.canAdd(
             flavorId: flavor.id, productId: productId, stock: stock);
-    void add() => setState(() => _selection = _selection.add(
-          flavorId: flavor.id,
-          productId: productId,
-          name: name,
-          stock: stock,
-        ));
+    final ownStock = stock.levelOf(flavor.id)?.isShared == false;
 
-    return Row(
-      children: [
-        Expanded(
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Opacity(
-              opacity: soldOut || outOfStock ? 0.45 : 1,
-              child: Text(flavor.name),
-            ),
-            subtitle: soldOut
-                ? const Text('Habis hari ini')
-                : _isShared(flavor, stock)
-                    ? null
-                    : Text('Sisa $left'),
-            onTap: canAdd ? add : null,
-          ),
-        ),
-        QtyStepper(
-          name: name,
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: canAdd,
+      label: [
+        'Tambah $name',
+        if (qty > 0) '$qty dipilih',
+        if (reason != null) reason else if (isFull) 'isi ${single.name} sudah lengkap',
+        if (ownStock) 'sisa $left',
+      ].join(', '),
+      onTap: canAdd ? () => _add(productId, flavor, name, stock) : null,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: 'Tambah $name',
+        child: FlavorTileBox(
+          layout: layout,
+          image: FlavorImage(
+              shape: single.shape, color: flavor.color, size: layout.image),
+          name: flavor.name,
           qty: qty,
-          onRemove: _busy || qty == 0
+          // Pilihan di jenis yang sudah lengkap tidak ikut pudar.
+          enabled: canAdd || (qty > 0 && reason == null),
+          onTap: canAdd ? () => _add(productId, flavor, name, stock) : null,
+          // Bila jenisnya sudah lengkap, alasannya ada di judul kelompok.
+          block: reason == null || (isFull && !stock.isSoldOut(flavor.id))
               ? null
-              : () =>
-                  setState(() => _selection = _selection.remove(flavor.id)),
-          onAdd: canAdd ? add : null,
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final stock = ref.watch(availabilityProvider(widget.line?.id));
-    final price = formatRupiah(widget.bundle.price);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.bundle.product.name)),
-      body: stock == null
-          ? const Center(child: CircularProgressIndicator())
-          : _body(theme, stock),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton(
-          onPressed: _busy || !_selection.isComplete ? null : _save,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          child: Text(widget.line == null
-              ? 'Tambah ke pesanan · $price'
-              : 'Simpan perubahan'),
+              : BlockLabel(reason),
+          below: [if (ownStock) LeftPill(left, selected: qty > 0)],
         ),
       ),
     );
   }
 
-  Widget _body(ThemeData theme, Availability stock) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          children: [
-            for (final item in widget.bundle.items) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(item.name, style: theme.textTheme.titleLarge),
+  void _add(String productId, Flavor flavor, String name, Availability stock) =>
+      setState(() => _selection = _selection.add(
+            flavorId: flavor.id,
+            productId: productId,
+            name: name,
+            stock: stock,
+          ));
+
+  /// Stok yang dipakai bersama cukup ditulis sekali per jenis, sudah dikurangi
+  /// pilihan di layar ini. Null bila tiap rasa punya stok sendiri.
+  String? _sharedStock(SingleWithFlavors single, Availability stock) {
+    final flavorId = single.flavors.first.id;
+    final level = stock.levelOf(flavorId);
+    if (level == null || !level.isShared) return null;
+    return 'Sisa stok ${level.name} ${_selection.leftOf(flavorId, stock)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stock = ref.watch(availabilityProvider(widget.line?.id));
+    final price = formatRupiah(widget.bundle.price);
+    final missing = widget.bundle.items
+        .fold(0, (sum, i) => sum + _selection.missingOf(i.productId));
+
+    return Scaffold(
+      appBar: AppHeader(
+        title: widget.bundle.product.name,
+        subtitle: '${bundleContents(widget.menu, widget.bundle)}, $price',
+      ),
+      body: stock == null
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              bottom: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: LayoutBuilder(
+                      builder: (context, box) => _body(box.biggest, stock)),
+                ),
+              ),
+            ),
+      bottomNavigationBar: BottomAction(
+        label: missing > 0
+            ? 'Pilih $missing lagi'
+            : widget.line == null
+                ? 'Tambah ke pesanan · $price'
+                : 'Simpan perubahan',
+        onPressed: _busy || !_selection.isComplete ? null : _save,
+      ),
+    );
+  }
+
+  Widget _body(Size size, Availability stock) {
+    final text = Theme.of(context).textTheme;
+    final slots = _slots;
+    final box = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: BundleBox(slots: slots),
+    );
+    // Di layar pendek kotaknya ikut tergulir, supaya rasanya tetap terlihat.
+    final pinned = size.height >=
+        BundleBox.heightOf(slots.length, MediaQuery.textScalerOf(context)) +
+            200;
+    final singles = [for (final i in widget.bundle.items) ..._singlesOf(i)];
+    final layout = FlavorTileLayout.of(
+      context,
+      width: size.width - 32,
+      target: 78,
+      gap: 6,
+      image: 40,
+      space: 5,
+      minHeight: 92,
+      name: text.labelSmall!.copyWith(fontWeight: FontWeight.w600, height: 1.2),
+      small: text.labelSmall!,
+      names: [
+        for (final single in singles)
+          for (final flavor in single.flavors) flavor.name,
+      ],
+      lines: singles.any((s) => s.category.stockItemId == null) ? 1 : 0,
+    );
+
+    return Column(
+      children: [
+        if (pinned) box,
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              if (!pinned) SliverToBoxAdapter(child: box),
+              for (final item in widget.bundle.items)
+                for (final single in _singlesOf(item)) ...[
+                  SliverToBoxAdapter(
+                    child: _KindHeader(
+                      title: single.fullName,
+                      count: _selection.countOf(item.productId),
+                      need: item.qty,
+                      note: _sharedStock(single, stock),
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${_selection.countOf(item.productId)} dari ${item.qty}',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: _selection.missingOf(item.productId) == 0
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.error,
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: layout.grid,
+                      itemCount: single.flavors.length,
+                      itemBuilder: (_, i) =>
+                          _tile(single, single.flavors[i], stock, layout),
                     ),
                   ),
                 ],
-              ),
-              for (final single in widget.menu.singles
-                  .where((s) => s.product.id == item.productId)) ...[
-                if (_isShared(single.flavors.first, stock))
-                  _sharedStock(single.flavors.first, stock),
-                for (final flavor in single.flavors)
-                  _flavorRow(single, flavor, stock),
-              ],
+              const SliverPadding(padding: EdgeInsets.only(bottom: 12)),
             ],
-          ],
+          ),
         ),
+      ],
+    );
+  }
+}
+
+/// Judul satu jenis dengan jumlah yang sudah dipilih.
+class _KindHeader extends StatelessWidget {
+  const _KindHeader({
+    required this.title,
+    required this.count,
+    required this.need,
+    required this.note,
+  });
+
+  final String title;
+  final int count;
+  final int need;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final isFull = count >= need;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            children: [
+              Text(title, style: text.titleSmall),
+              Text(
+                '${isFull ? 'Lengkap, ' : ''}$count dari $need',
+                style: text.labelMedium?.copyWith(
+                    color: isFull ? AppColors.okInk : AppColors.berry),
+              ),
+            ],
+          ),
+          if (note case final note?)
+            Text(note,
+                style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        ],
       ),
     );
   }

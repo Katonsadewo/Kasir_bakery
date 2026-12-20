@@ -6,6 +6,7 @@ import '../../core/app_exception.dart';
 import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../../domain/availability.dart';
+import '../../domain/flavor_shape.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
 import 'menu_repository.dart';
@@ -425,7 +426,7 @@ class StockRepository {
         '''
         $_voided
         SELECT t.id, t.name, f.id AS flavor_id,
-          c.id AS category_id, c.name AS category_name,
+          c.id AS category_id, c.name AS category_name, c.shape,
           f.id IS NOT NULL AND c.stock_item_id IS NOT NULL AS is_retired,
           c.is_active AND (f.id IS NULL
             OR (c.stock_item_id IS NULL AND p.is_active AND f.is_active))
@@ -491,6 +492,7 @@ class StockRepository {
       flavorId: row.readNullable<String>('flavor_id'),
       categoryId: row.readNullable<String>('category_id') ?? '',
       categoryName: row.readNullable<String>('category_name') ?? '',
+      shape: FlavorShape.parse(row.readNullable<String>('shape')),
       isRetired: row.read<bool>('is_retired'),
       onSale: row.readNullable<bool>('on_sale') ?? false,
     );

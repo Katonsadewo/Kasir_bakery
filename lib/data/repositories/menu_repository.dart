@@ -7,6 +7,7 @@ import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../../domain/availability.dart';
 import '../../domain/cart.dart';
+import '../../domain/flavor_shape.dart';
 import '../../domain/menu.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
@@ -18,6 +19,9 @@ class SingleWithFlavors {
   final Product product;
   final List<Flavor> flavors;
   final Category category;
+
+  /// Bentuk gambar semua rasanya.
+  FlavorShape get shape => FlavorShape.parse(category.shape);
 
   /// Nama pendek untuk tampilan, misal "Topping".
   String get name => product.name;
@@ -52,6 +56,8 @@ class CategoryMenu {
 
   final Category category;
   final List<SingleWithFlavors> singles;
+
+  FlavorShape get shape => FlavorShape.parse(category.shape);
 
   /// Menu lain yang hanya punya satu sub kategori bernama sama; ganti nama
   /// salah satunya mengubah keduanya.
@@ -388,7 +394,11 @@ class MenuRepository {
   /// Menambah menu lain beserta satu sub kategori bernama sama, yang
   /// dikembalikan. Baru tampil di kasir setelah punya rasa; tiap rasanya punya
   /// stok sendiri.
-  Future<Product> addCategory({required User actor, required String name}) {
+  Future<Product> addCategory({
+    required User actor,
+    required String name,
+    FlavorShape shape = FlavorShape.other,
+  }) {
     return _asOwner(actor, (menu) async {
       final clean = checkName(name);
       final now = _now();
@@ -396,6 +406,7 @@ class MenuRepository {
       await _db.into(_db.categories).insert(CategoriesCompanion.insert(
             id: id,
             name: clean,
+            shape: Value(shape.name),
             sortOrder: Value(
                 _next(menu.categories.map((c) => c.category.sortOrder))),
             createdAt: now,
@@ -404,7 +415,7 @@ class MenuRepository {
       final product = await _insertSubcategory(menu, id, clean);
       await _checkNames({id, product.id});
       await _audit(actor, 'add_category', 'categories', id, clean,
-          after: {'name': clean});
+          after: {'name': clean, 'shape': shape.name});
       await _auditSubcategory(actor, product, clean);
       return product;
     });
@@ -429,22 +440,41 @@ class MenuRepository {
     });
   }
 
-  /// Transaksi lama tetap memakai nama saat dijual. Stok induk kategori ini ikut
-  /// berganti nama; nama paket tidak. Lihat [CategoryMenu.isPaired].
-  Future<void> renameCategory({
+  /// Nama dan bentuk gambar, disimpan bersama atau tidak sama sekali. Nama yang
+  /// tidak berubah tidak diperiksa. Transaksi lama tetap memakai nama saat
+  /// dijual. Stok induk kategori ini ikut berganti nama; nama paket tidak.
+  /// Lihat [CategoryMenu.isPaired].
+  Future<void> updateCategory({
     required User actor,
     required String categoryId,
     required String name,
+    required FlavorShape shape,
   }) {
     return _asOwner(actor, (menu) async {
       final category = _categoryOf(menu, categoryId);
-      await _rename(actor, checkName(name),
-          category: category,
-          single: category.isPaired ? category.singles.single : null);
+      if (name != category.category.name) {
+        await _renameCategory(actor, category, name);
+      }
+      if (shape != category.shape) {
+        await (_db.update(_db.categories)
+              ..where((t) => t.id.equals(categoryId)))
+            .write(CategoriesCompanion(
+                shape: Value(shape.name), updatedAt: Value(_now())));
+        await _audit(
+            actor, 'change_shape', 'categories', categoryId, cleanName(name),
+            before: {'shape': category.category.shape},
+            after: {'shape': shape.name});
+      }
     });
   }
 
-  /// Seperti [renameCategory], untuk satu sub kategori.
+  Future<void> _renameCategory(
+          User actor, CategoryMenu category, String name) =>
+      _rename(actor, checkName(name),
+          category: category,
+          single: category.isPaired ? category.singles.single : null);
+
+  /// Seperti ganti nama di [updateCategory], untuk satu sub kategori.
   Future<void> renameSubcategory({
     required User actor,
     required String subcategoryId,

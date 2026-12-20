@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/theme.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auto_lock.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   await initializeDateFormatting('id_ID');
   runApp(const ProviderScope(child: KasirDonatApp()));
 }
@@ -29,10 +31,7 @@ class KasirDonatApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFFE8833A),
-        useMaterial3: true,
-      ),
+      theme: appTheme,
       builder: (context, child) => AutoLock(child: child!),
       home: const AuthGate(),
     );

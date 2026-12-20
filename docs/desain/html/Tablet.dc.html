@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kasir di tablet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#3A1426}a:hover{color:#B01E5B}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,a:focus-visible{outline:3px solid #B01E5B;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 1200px; height: 750px; box-sizing: border-box; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 384px; grid-template-rows: minmax(0, 1fr); background: #FFF9FB; color: #3A1426; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 500; font-variant-numeric: tabular-nums">
+  <div style="display: flex; flex-direction: column; min-width: 0; min-height: 0">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 12px 8px 8px 8px">
+    <a href="Beranda.dc.html" aria-label="Kembali ke beranda" style="width: 48px; height: 48px; display: grid; place-items: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div style="flex-grow: 1">
+      <h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 800">Kasir</h1>
+      <div style="font-size: 13px; line-height: 18px; color: #7A5565">Sari, shift sejak 08.00</div>
+    </div>
+    <a href="Stok.dc.html" style="height: 44px; padding: 0 16px; margin-right: 8px; display: flex; align-items: center; border-radius: 22px; border: 1.5px solid #F0CBD8; background: #FFFFFF; font-size: 14px; font-weight: 700; text-decoration: none">Isi stok</a>
+  </header>
+
+  <section aria-label="Sisa stok" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px">
+    <sc-for list="{{stocks}}" as="s" hint-placeholder-count="2">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 16px; background: #FFE4ED">
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="{{s.core}}" stroke="#FFFFFF" stroke-width="9"></circle><circle cx="20" cy="20" r="14" fill="none" stroke="#E06A95" stroke-width="9" stroke-dasharray="{{s.dash}}" transform="rotate(-90 20 20)"></circle></svg>
+        <div>
+          <div style="font-size: 13px; line-height: 18px; color: #6B4356">{{s.name}}</div>
+          <div style="font-size: 18px; line-height: 22px; font-weight: 800">{{s.left}} sisa</div>
+        </div>
+      </div>
+    </sc-for>
+  </section>
+
+  <nav aria-label="Jenis menu" style="display: flex; gap: 4px; padding: 12px 16px 4px">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+      <button type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="flex-grow: 1; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: {{t.bg}}; font-size: 14px; font-weight: 700">{{t.label}}</button>
+    </sc-for>
+  </nav>
+
+  <main style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 12px">
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="1">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0">
+        <h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">{{g.title}}</h2>
+        
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{g.items}}" as="f" hint-placeholder-count="10">
+          <button type="button" onClick="{{f.add}}" disabled="{{f.off}}" style="position: relative; height: {{f.h}}; padding: 10px 6px 8px; border: 2px solid {{f.line}}; border-radius: 18px; background: {{f.bg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px">
+            <sc-if value="{{f.round}}" hint-placeholder-val="{{ true }}"><svg width="92" height="92" viewBox="0 0 48 48" aria-hidden="true" style="flex-shrink: 0; opacity: {{f.fade}}"><circle cx="24" cy="24" r="{{f.r1}}" fill="{{f.core}}" stroke="{{f.dough}}" stroke-width="{{f.w1}}"></circle><circle cx="24" cy="24" r="{{f.r2}}" fill="none" stroke="{{f.glaze}}" stroke-width="{{f.w2}}"></circle><circle cx="24" cy="24" r="17" fill="none" stroke="{{f.s1}}" stroke-width="2.4" stroke-dasharray="3 6"></circle><circle cx="24" cy="24" r="12.5" fill="none" stroke="{{f.s2}}" stroke-width="2.4" stroke-dasharray="3 5" stroke-dashoffset="3"></circle></svg></sc-if><sc-if value="{{f.bread}}" hint-placeholder-val="{{ false }}"><svg width="92" height="92" viewBox="0 0 48 48" aria-hidden="true" style="flex-shrink: 0; opacity: {{f.fade}}"><path d="M4 30C4 18 13 11 24 11s20 7 20 19c0 5-5 7-20 7S4 35 4 30z" fill="#E2B27A"></path><path d="M15 13.5c-3 6-3 16-1 22.500M24 11v26M33 13.500c3 6 3 16 1 22.500" fill="none" stroke="#B87F42" stroke-width="2.4" stroke-linecap="round"></path><ellipse cx="24" cy="32" rx="14" ry="3.600" fill="{{f.glaze}}"></ellipse><g fill="#FFFFFF"><circle cx="19" cy="18" r="1.500"></circle><circle cx="28.500" cy="16.500" r="1.500"></circle><circle cx="28" cy="23" r="1.500"></circle><circle cx="19.500" cy="25" r="1.500"></circle><circle cx="10" cy="23" r="1.500"></circle><circle cx="38.500" cy="23" r="1.500"></circle></g></svg></sc-if><sc-if value="{{f.cake}}" hint-placeholder-val="{{ false }}"><svg width="92" height="92" viewBox="0 0 48 48" aria-hidden="true" style="flex-shrink: 0; opacity: {{f.fade}}"><path d="M4 22l38-3v19H4z" fill="#FBE7AE"></path><path d="M4 34l38-1v6H4z" fill="#B87F42"></path><path d="M4 22L30 9c6 1 11 5 12 10z" fill="{{f.glaze}}"></path></svg></sc-if>
+            <span style="font-size: 18px; line-height: 23px; font-weight: 600; text-align: center; color: {{f.ink}}">{{f.name}}</span><span style="font-size: 16px; line-height: 21px; font-weight: 700; color: #7A5565">{{f.price}}</span><sc-if value="{{f.own}}" hint-placeholder-val="{{ false }}"><span style="padding: 1px 10px; border-radius: 10px; background: #FFE4ED; font-size: 15px; line-height: 22px; font-weight: 700">{{f.sisa}}</span></sc-if>
+            <sc-if value="{{f.off}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 62px; left: 50%; transform: translateX(-50%); padding: 2px 10px; border-radius: 10px; background: #3A1426; color: #FFFFFF; font-size: 15px; line-height: 22px; font-weight: 700">Habis</span></sc-if>
+            <sc-if value="{{f.has}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 6px; right: 6px; min-width: 26px; height: 26px; box-sizing: border-box; padding: 0 6px; border-radius: 13px; background: #B01E5B; color: #FFFFFF; font-size: 14px; line-height: 26px; font-weight: 800; text-align: center">{{f.qty}}</span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+    </sc-for>
+    <sc-if value="{{isPaket}}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 8px">
+        <sc-for list="{{bundles}}" as="b" hint-placeholder-count="12">
+          <a href="Paket.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; border: 1.5px solid #F3DCE4; background: #FFFFFF; text-decoration: none">
+            <span style="flex-grow: 1"><span style="display: block; font-size: 15px; line-height: 20px; font-weight: 700">{{b.name}}</span><span style="display: block; font-size: 13px; line-height: 18px; color: #7A5565">{{b.isi}}</span></span>
+            <span style="font-size: 16px; font-weight: 800; white-space: nowrap">{{b.price}}</span>
+          </a>
+        </sc-for>
+      </div>
+    </sc-if>
+  </main>
+
+  </div>
+  <aside aria-label="Pesanan" style="display: flex; flex-direction: column; min-height: 0; padding: 20px 20px 20px; background: #FFFFFF; border-left: 1.5px solid #F3DCE4">
+    <div style="display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 8px"><h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 800">Pesanan</h2><span style="font-size: 14px; color: #7A5565">{{pieces}} pcs</span></div>
+    <div style="flex-grow: 1; min-height: 0; overflow-y: auto">
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1.5px solid #F8E8EE">
+              <div style="flex-grow: 1; min-width: 0"><div style="font-size: 15px; line-height: 20px; font-weight: 700">{{l.name}}</div><div style="font-size: 14px; line-height: 19px; color: #7A5565">{{l.detail}}</div></div>
+              <button type="button" onClick="{{l.less}}" aria-label="Kurangi" style="flex-shrink: 0; width: 48px; height: 48px; border: 0; border-radius: 24px; background: #FFE4ED; font-size: 22px; font-weight: 700">−</button>
+              <span style="min-width: 22px; text-align: center; font-size: 17px; font-weight: 800">{{l.qty}}</span>
+              <button type="button" onClick="{{l.more}}" aria-label="Tambah" disabled="{{l.full}}" style="flex-shrink: 0; width: 48px; height: 48px; border: 0; border-radius: 24px; background: #FFB3CB; font-size: 22px; font-weight: 700; opacity: {{l.fade}}">+</button>
+            </div>
+          </sc-for>
+        </div>
+    <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 16px 0 12px"><span style="font-size: 16px; font-weight: 600">Total</span><span style="font-size: 28px; line-height: 35px; font-weight: 800">{{total}}</span></div>
+    <a href="Bayar.dc.html" style="height: 64px; border-radius: 18px; background: #FFB3CB; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; text-decoration: none">Bayar</a>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":750}}'>
+const D = '#D9A066';
+const MENU = [
+  { tab: 'Klasik', title: 'Donat Klasik', price: 6000, kind: 'd', items: [['Gula halus', '#FBF6EF', '#E3D5C3'], ['Susu vanila', '#F3DFA8'], ['Susu coklat', '#8A5A3C'], ['Original', '#E2B27A']] },
+  { tab: 'Topping', title: 'Donat Topping', price: 9000, kind: 'd', items: [['Meses coklat', '#F5E3C2', '#4A2A1C'], ['Meses rainbow', '#FFF6EC', '#E4516F', '#2F86C9'], ['Meses mint', '#C4E8D4', '#2F7D5B'], ['Lotus', '#CF9253', '#7D4A1F'], ['Kacang', '#E9C486', '#96652B'], ['Oreo', '#F4F1EE', '#2B2B2B'], ['Almond', '#F0DDB8', '#B07C43'], ['Keju', '#F8D35A', '#FFF5C9'], ['Chocomaltine', '#6B3F28', '#CF9A5C'], ['Pistacio', '#B4CF88', '#587A2E']] },
+  { tab: 'Bomboloni', title: 'Bomboloni Classic', price: 10000, kind: 'b', items: [['Vanila', '#F6E3A6'], ['Coklat', '#5B3423'], ['Strawberry', '#E4516F']] },
+  { tab: 'Bomboloni', title: 'Bomboloni Premium', price: 12000, kind: 'b', items: [['Cream cheese', '#FFFDF5'], ['Double choco', '#2E1810', null, null, '#7A4A30'], ['Lotus', '#A8662C'], ['Pistacio kunafa', '#8FB05A']] },
+  { tab: 'Saltbread', title: 'Saltbread', price: 10000, kind: 's', items: [['Original', '#E2B27A'], ['Pistacio', '#8FB05A'], ['Smoke beef', '#B5483A'], ['Cream cheese', '#FFFDF5']] },
+  { tab: 'Cheese Cake', title: 'Cheese Cake', price: 20000, kind: 'c', items: [['Original', '#E9B45E'], ['Blueberry', '#5A4A9C']] }
+];
+const BUNDLES = [['Paket 3 Klasik', '3 Klasik', 16000], ['Paket 3 Topping', '3 Topping', 25000], ['Paket 6 Klasik', '6 Klasik', 32000], ['Paket 6 Topping', '6 Topping', 50000], ['Paket Mix Donat', '3 Klasik + 3 Topping', 40000], ['Paket 3 Bomboloni Classic', '3 Classic', 28000], ['Paket 3 Bomboloni Premium', '3 Premium', 34000], ['Paket Mix Bomboloni', '3 Classic + 3 Premium', 62000], ['Paket Klasik + Bomboloni Classic', '3 Klasik + 3 Classic', 44000], ['Paket Klasik + Bomboloni Premium', '3 Klasik + 3 Premium', 50000], ['Paket Topping + Bomboloni Classic', '3 Topping + 3 Classic', 53000], ['Paket Topping + Bomboloni Premium', '3 Topping + 3 Premium', 59000]];
+const rp = (n) => 'Rp ' + String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+const STOK = { 'Saltbread/Original': 20, 'Saltbread/Pistacio': 15, 'Saltbread/Smoke beef': 12, 'Saltbread/Cream cheese': 8, 'Cheese Cake/Original': 6, 'Cheese Cake/Blueberry': 0 };
+const OUT = 'Donat Topping/Oreo';
+class Component extends DCLogic {
+  state = { tab: 'Topping', cartOpen: false, mix: 1, cart: { 'Donat Topping/Meses coklat': 2, 'Donat Topping/Keju': 1 } };
+  bump(key, d) { this.setState((s) => { const cart = { ...s.cart }; cart[key] = (cart[key] || 0) + d; if (cart[key] <= 0) delete cart[key]; return { cart }; }); }
+  renderVals() {
+    const s = this.state;
+    const find = (k) => { const [t, n] = k.split('/'); return { g: MENU.find((m) => m.title === t), n }; };
+    let donut = s.mix * 6, bomb = 0, other = 0, total = s.mix * 40000;
+    Object.entries(s.cart).forEach(([k, q]) => { const g = find(k).g; if (g.kind === 'd') donut += q; else if (g.kind === 'b') bomb += q; else other += q; total += g.price * q; });
+    const left = { d: 64 - donut, b: 37 - bomb };
+    const leftOf = (g, k) => g.kind === 'd' || g.kind === 'b' ? left[g.kind] : STOK[k] - (s.cart[k] || 0);
+    const dash = (n, max) => (n / max * 87.96).toFixed(1) + ' 88';
+    const lines = Object.entries(s.cart).map(([k, q]) => { const { g, n } = find(k); const full = leftOf(g, k) <= 0; return { name: (g.kind === 'd' ? g.tab : g.title) + ' ' + n, detail: rp(g.price * q), qty: q, full, fade: full ? 0.4 : 1, less: () => this.bump(k, -1), more: () => this.bump(k, 1) }; });
+    if (s.mix) lines.push({ name: 'Paket Mix Donat', detail: rp(40000 * s.mix) + ', 2 Gula halus, 1 Original, 3 Keju', qty: s.mix, full: left.d < 6, fade: left.d < 6 ? 0.4 : 1, less: () => this.setState({ mix: s.mix - 1 }), more: () => this.setState({ mix: s.mix + 1 }) });
+    return {
+      stocks: [{ name: 'Donat', left: left.d, dash: dash(left.d, 100), core: 'none' }, { name: 'Bomboloni', left: left.b, dash: dash(left.b, 40), core: '#FFFFFF' }],
+      tabs: ['Klasik', 'Topping', 'Bomboloni', 'Saltbread', 'Cheese Cake', 'Paket'].map((label) => ({ label, on: s.tab === label, bg: s.tab === label ? '#FFB3CB' : 'transparent', pick: () => this.setState({ tab: label }) })),
+      isPaket: s.tab === 'Paket',
+      groups: MENU.filter((m) => m.tab === s.tab).map((m) => ({ title: m.title, price: rp(m.price), items: m.items.map(([name, glaze, s1, s2, bun]) => {
+        const key = m.title + '/' + name, qty = s.cart[key] || 0, sisa = leftOf(m, key), off = key === OUT || sisa <= 0, d = m.kind === 'd', own = !d && m.kind !== 'b';
+        return { round: d || m.kind === 'b', bread: m.kind === 's', cake: m.kind === 'c', price: rp(m.price), own, sisa: sisa + ' sisa', h: '216px', name, qty, has: qty > 0, off, add: () => this.bump(key, 1), line: qty ? '#E06A95' : '#F3DCE4', bg: qty ? '#FFE4ED' : off ? '#F7F1F3' : '#FFFFFF', fade: off ? 0.35 : 1, ink: off ? '#7A5565' : '#3A1426',
+          r1: d ? 15 : 14, w1: d ? 14 : 14, core: d ? 'none' : (bun || '#E8B87A'), dough: bun || D, r2: d ? 15 : 4, w2: d ? 10 : 8, glaze, s1: s1 || 'none', s2: s2 || s1 || 'none' };
+      }) })),
+      bundles: BUNDLES.map(([name, isi, p]) => ({ name, isi, price: rp(p) })),
+      pieces: donut + bomb + other, total: rp(total), lines, cartOpen: s.cartOpen,
+      openCart: () => this.setState({ cartOpen: true }), closeCart: () => this.setState({ cartOpen: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

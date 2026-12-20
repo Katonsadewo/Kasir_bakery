@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/widgets/info_card.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
+import '../../domain/flavor_shape.dart';
 import 'menu_form.dart';
+import 'shape_picker.dart';
 
-/// Mengganti nama [category], atau nama [single] di dalamnya.
+/// Mengedit nama dan bentuk gambar [category], atau nama [single] di dalamnya.
 class RenameScreen extends StatefulWidget {
   const RenameScreen({super.key, required this.category, this.single});
 
@@ -21,6 +23,8 @@ class _RenameScreenState extends State<RenameScreen> {
       widget.single?.name ?? widget.category.category.name;
   late final _name = TextEditingController(text: _oldName);
 
+  late FlavorShape _shape = widget.category.shape;
+
   @override
   void dispose() {
     _name.dispose();
@@ -33,11 +37,19 @@ class _RenameScreenState extends State<RenameScreen> {
       await menu.renameSubcategory(
           actor: actor, subcategoryId: single.product.id, name: name);
     } else {
-      await menu.renameCategory(
-          actor: actor, categoryId: widget.category.category.id, name: name);
+      await menu.updateCategory(
+          actor: actor,
+          categoryId: widget.category.category.id,
+          name: name,
+          shape: _shape);
     }
     if (mounted) {
-      closeMenuForm(context, '$_oldName sekarang bernama ${cleanName(name)}.');
+      final clean = cleanName(name);
+      closeMenuForm(
+          context,
+          clean == _oldName
+              ? '$clean tersimpan.'
+              : '$_oldName sekarang bernama $clean.');
     }
   }
 
@@ -46,7 +58,7 @@ class _RenameScreenState extends State<RenameScreen> {
     final CategoryMenu(:category, :isPaired) = widget.category;
     final isCategory = widget.single == null;
     return MenuForm(
-      title: isCategory ? 'Ubah nama kategori' : 'Ubah nama sub kategori',
+      title: isCategory ? 'Edit kategori' : 'Ubah nama sub kategori',
       missing: cleanName(_name.text).isEmpty ? 'Isi namanya dulu.' : null,
       onSave: _save,
       children: [
@@ -56,6 +68,13 @@ class _RenameScreenState extends State<RenameScreen> {
           onChanged: () => setState(() {}),
         ),
         const SizedBox(height: 16),
+        if (isCategory) ...[
+          ShapePicker(
+            value: _shape,
+            onChanged: (shape) => setState(() => _shape = shape),
+          ),
+          const SizedBox(height: 16),
+        ],
         InfoCard([
           if (isPaired)
             'Nama kategori dan sub kategorinya sama, jadi keduanya ikut '

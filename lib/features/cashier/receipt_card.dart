@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/format.dart';
+import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../data/repositories/sales_repository.dart';
@@ -40,7 +41,7 @@ class ReceiptCard extends StatelessWidget {
             Text('No. ${sale.receiptNo}'),
             Text('${formatDateTimeWib(sale.createdAt)} WIB'),
             Text('Kasir: ${receipt.cashierName}'),
-            const Divider(),
+            const Divider(height: 24),
             for (final line in receipt.items) ...[
               AmountRow('${line.item.qty}x ${receiptItemTitle(line)}',
                   formatRupiah(line.item.lineTotal)),
@@ -55,7 +56,7 @@ class ReceiptCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Catatan: $note'),
             ],
-            const Divider(),
+            const Divider(height: 24),
             AmountRow('Total', formatRupiah(sale.total), bold: true),
             AmountRow('Bayar', paymentMethodLabel(payment.method)),
             if (received != null)
@@ -96,17 +97,18 @@ class VoidedLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.error;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: color, width: 2),
-        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: AppColors.error, width: 2),
+        color: AppColors.errorBg,
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           'DIBATALKAN',
-          style: TextStyle(color: color, fontWeight: FontWeight.bold),
+          style: TextStyle(
+              color: AppColors.error, fontWeight: FontWeight.w800),
         ),
       ),
     );
@@ -131,9 +133,9 @@ class ShareReceiptButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton.tonalIcon(
+    return FilledButton.icon(
       onPressed: () => _share(context),
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+      style: AppButtons.secondLarge,
       icon: const Icon(Icons.share),
       label: const Text('Bagikan ke WhatsApp'),
     );

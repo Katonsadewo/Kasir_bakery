@@ -1,6 +1,13 @@
 // Aturan stok dan tanda habis. Murni Dart supaya mudah dites.
+import 'dart:math';
+
 import '../core/app_exception.dart';
 import 'cart.dart';
+import 'flavor_shape.dart';
+
+/// Isi cincin stok: bagian yang terisi (0 sampai 1), dan [total] untuk tulisan
+/// "dari N pcs".
+typedef StockRing = ({double fill, int total});
 
 /// Satu stok: stok induk sebuah kategori (Donat, Bomboloni), atau stok milik
 /// satu rasa di menu lain. Pergerakannya dari satu tanggal bisnis.
@@ -16,6 +23,7 @@ class StockLevel {
     this.flavorId,
     this.categoryId = '',
     this.categoryName = '',
+    this.shape = FlavorShape.other,
     this.isRetired = false,
     this.onSale = true,
   });
@@ -39,6 +47,9 @@ class StockLevel {
   final String categoryId;
   final String categoryName;
 
+  /// Bentuk gambar kategorinya.
+  final FlavorShape shape;
+
   /// Rasanya sudah pindah ke kategori yang punya stok induk, jadi stok ini
   /// tidak dipakai menjual lagi; sisanya hanya bisa dibuang atau dihitung.
   final bool isRetired;
@@ -51,6 +62,17 @@ class StockLevel {
 
   /// Sisa sebenarnya, yang bisa dijual.
   int get available => expected + adjusted;
+
+  /// Cincin stok: sisa dibagi (sisa kemarin + produksi - dibuang). [left] =
+  /// sisa setelah dikurangi keranjang; tanpa itu memakai [available]. Bila hasil
+  /// hitung membuat sisanya lebih banyak dari pembaginya, pembaginya menjadi
+  /// sisa itu, supaya tidak tertulis "5 dari 3 pcs".
+  StockRing ring({int? left}) {
+    final total = max(available, carried + produced - discarded);
+    return total <= 0
+        ? (fill: 0, total: 0)
+        : (fill: ((left ?? available) / total).clamp(0.0, 1.0), total: total);
+  }
 
   /// Stok induk satu kategori, untuk bar atas layar kasir.
   bool get isShared => flavorId == null;

@@ -4,8 +4,10 @@ import '../../core/navigation.dart';
 import '../../core/widgets/info_card.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
+import '../../domain/flavor_shape.dart';
 import 'flavor_form_screen.dart';
 import 'menu_form.dart';
+import 'shape_picker.dart';
 
 /// Menambah sub kategori di [category], atau menu lain bila null. Setelah
 /// tersimpan langsung ke form rasa, karena tanpa rasa belum tampil di kasir.
@@ -20,6 +22,7 @@ class AddMenuScreen extends StatefulWidget {
 
 class _AddMenuScreenState extends State<AddMenuScreen> {
   final _name = TextEditingController();
+  FlavorShape _shape = FlavorShape.other;
 
   @override
   void dispose() {
@@ -30,7 +33,8 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
   Future<void> _save(MenuRepository menu, User actor) async {
     final category = widget.category;
     final product = category == null
-        ? await menu.addCategory(actor: actor, name: _name.text)
+        ? await menu.addCategory(
+            actor: actor, name: _name.text, shape: _shape)
         : await menu.addSubcategory(
             actor: actor, categoryId: category.id, name: _name.text);
     if (mounted) {
@@ -60,6 +64,14 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
           helperText: 'Setelah ini isi rasa dan harganya.',
           onChanged: () => setState(() {}),
         ),
+        // Sub kategori mengikuti bentuk kategorinya.
+        if (category == null) ...[
+          const SizedBox(height: 16),
+          ShapePicker(
+            value: _shape,
+            onChanged: (shape) => setState(() => _shape = shape),
+          ),
+        ],
       ],
     );
   }

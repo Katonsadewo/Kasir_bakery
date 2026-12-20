@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pembayaran</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#3A1426}a:hover{color:#B01E5B}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,a:focus-visible{outline:3px solid #B01E5B;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #FFF9FB; color: #3A1426; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 500; font-variant-numeric: tabular-nums">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 12px 16px 8px 8px">
+    <a href="Main.dc.html" aria-label="Kembali" style="width: 48px; height: 48px; display: grid; place-items: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div><h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 800">Pembayaran</h1><div style="font-size: 13px; line-height: 18px; color: #7A5565">9 pcs, kasir Sari</div></div>
+  </header>
+  <div style="text-align: center; padding: 0 16px 12px"><div style="font-size: 14px; line-height: 19px; color: #7A5565">Total</div><div style="font-size: 42px; line-height: 50px; font-weight: 800; letter-spacing: -0.02em">Rp 67.000</div></div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0 16px; padding: 4px; border-radius: 20px; background: #FFE4ED">
+    <button type="button" onClick="{{pickCash}}" aria-pressed="{{cash}}" style="height: 46px; border: 0; border-radius: 16px; background: {{cashBg}}; font-size: 16px; font-weight: 700">Tunai</button>
+    <button type="button" onClick="{{pickQris}}" aria-pressed="{{qris}}" style="height: 46px; border: 0; border-radius: 16px; background: {{qrisBg}}; font-size: 16px; font-weight: 700">QRIS</button>
+  </div>
+  <sc-if value="{{cash}}" hint-placeholder-val="{{ true }}">
+    <main style="flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 0">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <div style="padding: 12px 14px; border-radius: 16px; border: 1.5px solid #F0CBD8; background: #FFFFFF"><div style="font-size: 13px; line-height: 18px; color: #7A5565">Uang diterima</div><div style="font-size: 22px; line-height: 30px; font-weight: 800">{{received}}</div></div>
+        <div style="padding: 12px 14px; border-radius: 16px; background: {{chBg}}; color: {{chInk}}"><div style="font-size: 13px; line-height: 18px">{{chLabel}}</div><div style="font-size: 22px; line-height: 30px; font-weight: 800">{{change}}</div></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{quick}}" as="q" hint-placeholder-count="4"><button type="button" onClick="{{q.pick}}" style="height: 48px; padding: 0; border: 1.5px solid #E8A5BD; border-radius: 14px; background: {{q.bg}}; font-size: 15px; font-weight: 700">{{q.label}}</button></sc-for>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{keys}}" as="k" hint-placeholder-count="12"><button type="button" onClick="{{k.press}}" aria-label="{{k.aria}}" style="height: 72px; border: 0; border-radius: 16px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #F3DCE4; font-size: 22px; font-weight: 700">{{k.label}}</button></sc-for>
+      </div>
+    </main>
+    <footer style="padding: 12px 16px 16px"><button type="button" disabled="{{short}}" style="width: 100%; height: 60px; border: 0; border-radius: 18px; background: {{doneBg}}; color: {{doneInk}}; font-size: 18px; font-weight: 800">Selesai</button></footer>
+  </sc-if>
+  <sc-if value="{{qris}}" hint-placeholder-val="{{ false }}">
+    <main style="flex-grow: 1; padding: 24px 16px 0">
+      <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 16px; line-height: 23px">
+        <li style="display: flex; gap: 14px; padding: 16px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #F3DCE4"><b style="font-size: 20px">1</b><span>Minta pembeli memindai QRIS toko dan membayar <b>Rp 67.000</b>.</span></li>
+        <li style="display: flex; gap: 14px; padding: 16px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #F3DCE4"><b style="font-size: 20px">2</b><span>Cek notifikasi uang masuk. Nominalnya harus sama.</span></li>
+        <li style="display: flex; gap: 14px; padding: 16px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #F3DCE4"><b style="font-size: 20px">3</b><span>Kalau uang sudah masuk, tekan Sudah dibayar.</span></li>
+      </ol>
+      <label style="display: block; padding-top: 20px; font-size: 14px; font-weight: 600">Nomor referensi (boleh kosong)<input type="text" style="display: block; width: 100%; height: 52px; box-sizing: border-box; margin-top: 6px; padding: 0 14px; border: 1.5px solid #E8A5BD; border-radius: 14px; background: #FFFFFF; font: inherit; font-size: 16px"></label>
+    </main>
+    <footer style="padding: 12px 16px 16px"><button type="button" style="width: 100%; height: 60px; border: 0; border-radius: 18px; background: #FFB3CB; font-size: 18px; font-weight: 800">Sudah dibayar</button></footer>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+const rp = (n) => 'Rp ' + String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+const TOTAL = 67000;
+class Component extends DCLogic {
+  state = { cash: true, text: '100000' };
+  renderVals() {
+    const { cash, text } = this.state, got = Number(text || 0), diff = got - TOTAL, short = diff < 0;
+    const set = (t) => this.setState({ text: t.replace(/^0+/, '').slice(0, 8) });
+    return {
+      cash, qris: !cash, cashBg: cash ? '#FFB3CB' : 'transparent', qrisBg: cash ? 'transparent' : '#FFB3CB',
+      pickCash: () => this.setState({ cash: true }), pickQris: () => this.setState({ cash: false }),
+      received: rp(got), short, chLabel: short ? 'Kurang' : 'Kembalian', change: rp(Math.abs(diff)), chBg: short ? '#FFF0D6' : '#DDF3EC', chInk: short ? '#7A4300' : '#07503F',
+      doneBg: short ? '#F1E6EA' : '#FFB3CB', doneInk: short ? '#6B4356' : '#3A1426',
+      quick: [[67000, 'Uang pas'], [70000, '70.000'], [80000, '80.000'], [100000, '100.000']].map(([n, label]) => ({ label, bg: got === n ? '#FFCADB' : '#FFFFFF', pick: () => set(String(n)) })),
+      keys: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'].map((label) => ({ label, aria: label === '⌫' ? 'Hapus satu angka' : label, press: () => set(label === '⌫' ? text.slice(0, -1) : text + label) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

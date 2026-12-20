@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/info_card.dart';
@@ -120,7 +121,7 @@ class _DownloadReportScreenState extends ConsumerState<DownloadReportScreen> {
   Widget _form(ReportPeriod period) {
     final text = Theme.of(context).textTheme;
     final buttonStyle =
-        FilledButton.styleFrom(minimumSize: const Size.fromHeight(56));
+        AppButtons.main;
     return CenteredBody(
       maxWidth: 560,
       children: [
@@ -175,9 +176,9 @@ class _DownloadReportScreenState extends ConsumerState<DownloadReportScreen> {
           label: const Text('Simpan ke perangkat'),
         ),
         const SizedBox(height: 12),
-        FilledButton.tonalIcon(
+        FilledButton.icon(
           onPressed: _busy ? null : () => _export(ExportMethod.bagikan),
-          style: buttonStyle,
+          style: AppButtons.secondLarge,
           icon: const Icon(Icons.share),
           label: const Text('Bagikan'),
         ),

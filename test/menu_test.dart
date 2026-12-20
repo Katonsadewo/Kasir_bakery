@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show TableInfo;
+import 'package:drift/drift.dart' show TableInfo, Value;
 import 'package:excel_community/excel_community.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +10,7 @@ import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/export/report_excel.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/domain/flavor_shape.dart';
 import 'package:kasir_donat/domain/report_period.dart';
 
 import 'helpers.dart';
@@ -65,8 +66,17 @@ void main() {
       edit(label, name: name, color: blue);
   Future<int> setPrice(String name, int price) => shop.menu.setAllFlavorPrices(
       actor: shop.owner, subcategoryId: product(name), price: price);
-  Future<void> renameCategory(String id, String name) => shop.menu
-      .renameCategory(actor: shop.owner, categoryId: id, name: name);
+  /// Bentuk gambarnya tetap.
+  Future<void> renameCategory(String id, String name) async {
+    final now = await (db.select(db.categories)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    await shop.menu.updateCategory(
+        actor: shop.owner,
+        categoryId: id,
+        name: name,
+        shape: FlavorShape.parse(now?.shape));
+  }
+
   Future<void> renameSub(String subcategory, String name) =>
       shop.menu.renameSubcategory(
           actor: shop.owner, subcategoryId: product(subcategory), name: name);
@@ -106,7 +116,16 @@ void main() {
           () => m.addCategory(actor: actor, name: 'Saltbread'),
           () => m.addSubcategory(
               actor: actor, categoryId: donat, name: 'Isi'),
-          () => m.renameCategory(actor: actor, categoryId: donat, name: 'Kue'),
+          () => m.updateCategory(
+              actor: actor,
+              categoryId: donat,
+              name: 'Kue',
+              shape: FlavorShape.donut),
+          () => m.updateCategory(
+              actor: actor,
+              categoryId: donat,
+              name: 'Donat',
+              shape: FlavorShape.cake),
           () => m.renameSubcategory(
               actor: actor,
               subcategoryId: product('Donat Topping'),
@@ -820,6 +839,102 @@ void main() {
       expect(await name(), 'Roti Asin Polos');
       await expectStockRules();
       expect((await shop.stock.levels('2026-12-19'))[id]!.available, 3);
+    });
+  });
+
+  group('Bentuk gambar', () {
+    Future<void> update(String id, String name, FlavorShape shape) =>
+        shop.menu.updateCategory(
+            actor: shop.owner, categoryId: id, name: name, shape: shape);
+    Future<Category> category(String id) async => (await menu())
+        .categories
+        .firstWhere((c) => c.category.id == id)
+        .category;
+
+    test('menu awal, menu baru, dan stoknya', () async {
+      expect((await menu()).categories.map((c) => c.shape),
+          [FlavorShape.donut, FlavorShape.filled]);
+      final bread = await shop.menu.addCategory(
+          actor: shop.owner, name: 'Roti', shape: FlavorShape.bread);
+      await shop.readMenu();
+      await addFlavor('Roti', 'Polos');
+      await shop.readMenu();
+      expect(shop.singles['Roti']!.shape, FlavorShape.bread);
+      expect((await shop.level('Donat')).shape, FlavorShape.donut);
+      expect((await shop.level('Roti Polos')).shape, FlavorShape.bread);
+      final audit = (await shop.audit('add_category')).single;
+      expect(jsonDecode(audit.detail!)['new'],
+          {'name': 'Roti', 'shape': 'bread'});
+
+      // Tanpa pilihan, dan nilai dari versi aplikasi yang lebih baru.
+      await shop.addSaltbread();
+      expect(shop.singles['Saltbread']!.shape, FlavorShape.other);
+      await (db.update(db.categories)
+            ..where((t) => t.id.equals(bread.categoryId!)))
+          .write(const CategoriesCompanion(shape: Value('pretzel')));
+      await shop.readMenu();
+      expect(shop.singles['Roti']!.shape, FlavorShape.other);
+      expect((await shop.level('Roti Polos')).shape, FlavorShape.other);
+      // Menyimpan form tanpa mengganti bentuk tidak menimpanya.
+      await update(bread.categoryId!, 'Roti', FlavorShape.other);
+      expect((await category(bread.categoryId!)).shape, 'pretzel');
+    });
+
+    test('bentuk saja: satu catatan, keranjang dan nama tidak terganggu',
+        () async {
+      await shop.produce({'Donat': 5});
+      final cart = shop.cart([shop.single('Topping Oreo', 1)]);
+      final before = await dump();
+      await update(donat, 'Donat', FlavorShape.donut);
+      expect(await dump(), before);
+
+      // Nama lama yang tidak lolos aturan sekarang tidak menghalangi.
+      final long = 'x' * (maxNameLength + 1);
+      await (db.update(db.categories)..where((t) => t.id.equals(donat)))
+          .write(CategoriesCompanion(name: Value(long)));
+      shop.now += 5000;
+      await update(donat, long, FlavorShape.cake);
+      final saved = await category(donat);
+      expect((saved.name, saved.shape, saved.updatedAt),
+          (long, 'cake', shop.now));
+      final audit = (await shop.audit('change_shape')).single;
+      expect((audit.userId, audit.entityId), (shop.owner.id, donat));
+      expect(jsonDecode(audit.detail!), {
+        'name': long,
+        'old': {'shape': 'donut'},
+        'new': {'shape': 'cake'},
+      });
+      expect(await shop.audit('rename'), isEmpty);
+      expect((await menu()).catalog.problemsOf(cart), isEmpty);
+      await shop.sales.checkout(
+          cashier: shop.sari, cart: cart, payment: const PaymentInput.qris());
+    });
+
+    test('nama dan bentuk tersimpan bersama atau tidak sama sekali', () async {
+      await shop.addSaltbread();
+      final id = shop.products['Saltbread']!.categoryId!;
+      final before = await dump();
+      for (final name in ['Bomboloni', ' ']) {
+        await expectLater(
+            update(id, name, FlavorShape.bread), throwsApp('Nama'));
+      }
+      expect(await dump(), before);
+      // Bentuk yang gagal membatalkan namanya juga.
+      await db.customStatement('CREATE TRIGGER gagal BEFORE UPDATE OF shape '
+          "ON categories BEGIN SELECT RAISE(ABORT, 'gagal'); END");
+      await expectLater(
+          update(id, 'Shio pan', FlavorShape.bread), throwsA(anything));
+      expect(await dump(), before);
+      await db.customStatement('DROP TRIGGER gagal');
+
+      await update(id, ' Shio  pan ', FlavorShape.bread);
+      await shop.readMenu();
+      final single = shop.singles['Shio pan']!;
+      expect((single.name, single.category.name, single.shape),
+          ('Shio pan', 'Shio pan', FlavorShape.bread));
+      expect((await shop.level('Shio pan Original')).name, 'Shio pan Original');
+      final audit = (await shop.audit('change_shape')).single;
+      expect(jsonDecode(audit.detail!)['name'], 'Shio pan');
     });
   });
 

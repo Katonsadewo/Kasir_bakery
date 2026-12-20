@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/info_card.dart';
 import '../../core/widgets/load_error.dart';
@@ -127,10 +128,9 @@ class _RoleCard extends StatelessWidget {
               Text(blockedReason),
               const SizedBox(height: 8),
             ],
-            FilledButton.tonal(
+            FilledButton(
               onPressed: blockedReason == null ? () => onChange(next) : null,
-              style:
-                  FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              style: AppButtons.secondLarge,
               child: Text('Jadikan ${deviceRoleLabel(next).toLowerCase()}',
                   textAlign: TextAlign.center),
             ),

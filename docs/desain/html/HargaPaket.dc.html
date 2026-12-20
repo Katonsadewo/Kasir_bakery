@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Ubah harga paket</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#3A1426}a:hover{color:#B01E5B}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #B01E5B;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #FFF9FB; color: #3A1426; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 500; font-variant-numeric: tabular-nums">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 12px 16px 8px 8px">
+    <a href="Beranda.dc.html" aria-label="Kembali" style="width: 48px; height: 48px; display: grid; place-items: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <div><h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 800">Menu dan harga</h1><div style="font-size: 13px; line-height: 18px; color: #7A5565">Khusus owner</div></div>
+  </header>
+  <nav aria-label="Kategori" style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px">
+    <sc-for list="{{cats}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="height: 44px; padding: 0 16px; border: 1.5px solid {{c.line}}; border-radius: 22px; background: {{c.bg}}; font-size: 14px; font-weight: 700">{{c.name}}</button></sc-for>
+    <button type="button" onClick="{{addCat}}" style="height: 44px; padding: 0 16px; border: 1.5px dashed #C9698D; border-radius: 22px; background: transparent; font-size: 14px; font-weight: 700; color: #9A1A4F">+ Menu lain</button>
+  </nav>
+  <main style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 0 16px 20px">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px"><p style="margin: 0; font-size: 14px; line-height: 20px; color: #7A5565">{{stockNote}}</p><sc-if value="{{notPaket}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{editCat}}" style="flex-shrink: 0; height: 44px; padding: 0 12px; border: 1.5px solid #F0CBD8; border-radius: 14px; background: #FFFFFF; font-size: 14px; font-weight: 700">Edit kategori</button></sc-if></div>
+    <sc-for list="{{subs}}" as="s" hint-placeholder-count="2">
+      <section style="padding: 14px 12px 12px; margin-bottom: 12px; border-radius: 20px; background: #FFFFFF; border: 1.5px solid #F3DCE4">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px">
+          <div><h2 style="margin: 0; font-size: 17px; line-height: 22px; font-weight: 800">{{s.name}}</h2><div style="font-size: 13px; line-height: 18px; color: #7A5565">{{s.count}} rasa</div></div>
+          <div style="display: flex; gap: 6px"><button type="button" onClick="{{s.rename}}" style="height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: #FFE4ED; font-size: 14px; font-weight: 700">Edit nama</button><button type="button" onClick="{{s.editAll}}" disabled="{{s.none}}" style="height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: #FFE4ED; font-size: 14px; font-weight: 700">Semua harga</button></div>
+        </div>
+        <sc-for list="{{s.items}}" as="f" hint-placeholder-count="4"><button type="button" onClick="{{f.edit}}" aria-label="{{f.aria}}" style="width: 100%; min-height: 52px; padding: 0 4px; border: 0; border-top: 1.5px solid #F8E8EE; background: transparent; color: {{f.ink}}; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; opacity: {{f.fade}}"><circle cx="12" cy="12" r="7.5" fill="{{f.core}}" stroke="#D9A066" stroke-width="8"></circle><circle cx="12" cy="12" r="7.5" fill="none" stroke="{{f.color}}" stroke-width="5"></circle></svg><span style="flex-grow: 1; font-size: 15px; line-height: 20px; font-weight: 600">{{f.text}}</span><span style="font-size: 16px; font-weight: 800; white-space: nowrap">{{f.price}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"></path></svg></button></sc-for>
+        <button type="button" onClick="{{s.addFlavor}}" style="width: 100%; height: 48px; margin-top: 8px; border: 1.5px dashed #C9698D; border-radius: 16px; background: transparent; font-size: 15px; font-weight: 700; color: #9A1A4F">+ Rasa</button>
+      </section>
+    </sc-for>
+    <sc-if value="{{notPaket}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{addSub}}" style="width: 100%; height: 56px; border: 1.5px dashed #C9698D; border-radius: 18px; background: transparent; font-size: 16px; font-weight: 700; color: #9A1A4F">+ Sub kategori {{catName}}</button></sc-if>
+    <sc-if value="{{isPaket}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{bundles}}" as="b" hint-placeholder-count="12">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 18px; background: #FFFFFF; border: 1.5px solid #F3DCE4">
+            <div><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">{{b.name}}</h2><div style="font-size: 13px; line-height: 18px; color: {{b.ink}}">{{b.note}}</div></div>
+            <button type="button" onClick="{{b.edit}}" aria-label="{{b.aria}}" style="flex-shrink: 0; height: 48px; padding: 0 12px; border: 0; border-radius: 16px; background: #FFE4ED; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; white-space: nowrap">{{b.price}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"></path></svg></button>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+  </main>
+
+  <sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(58, 20, 38, 0.45); display: flex; flex-direction: column; justify-content: flex-end">
+      <section aria-label="{{title}}" style="border-radius: 28px 28px 0 0; background: #FFFFFF; max-height: 820px; box-sizing: border-box; overflow-y: auto; padding: 20px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><div><h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 800">{{title}}</h2><div style="font-size: 14px; line-height: 19px; color: #7A5565">{{sub}}</div></div><button type="button" onClick="{{close}}" style="flex-shrink: 0; height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #FFE4ED; font-size: 14px; font-weight: 700">Batal</button></div>
+        <sc-if value="{{hasName}}" hint-placeholder-val="{{ true }}"><label style="font-size: 14px; font-weight: 600">{{nameLabel}}<input type="text" value="{{name}}" onChange="{{typeName}}" style="display: block; width: 100%; height: 56px; box-sizing: border-box; margin-top: 6px; padding: 0 16px; border: 1.5px solid #E8A5BD; border-radius: 16px; background: #FFFFFF; font-size: 18px; font-weight: 700"></label></sc-if>
+        <sc-if value="{{hasPrice}}" hint-placeholder-val="{{ false }}"><label style="font-size: 14px; font-weight: 600">{{priceLabel}}<input type="text" inputmode="numeric" value="{{priceText}}" onChange="{{typePrice}}" style="display: block; width: 100%; height: 56px; box-sizing: border-box; margin-top: 6px; padding: 0 16px; border: 1.5px solid #E8A5BD; border-radius: 16px; background: #FFFFFF; font-size: 22px; font-weight: 800"></label></sc-if>
+        <sc-if value="{{hasMove}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size: 14px; line-height: 19px; font-weight: 600; padding-bottom: 8px">Kategori</div><div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{places}}" as="o" hint-placeholder-count="6"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="height: 44px; padding: 0 14px; border: 1.5px solid {{o.line}}; border-radius: 22px; background: {{o.bg}}; font-size: 14px; font-weight: 700">{{o.name}}</button></sc-for></div></div>
+        </sc-if>
+        <sc-if value="{{hasColor}}" hint-placeholder-val="{{ true }}">
+          <div><div style="font-size: 14px; line-height: 19px; font-weight: 600; padding-bottom: 8px">Warna gambar</div><div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px"><sc-for list="{{colors}}" as="k" hint-placeholder-count="12"><button type="button" onClick="{{k.pick}}" aria-label="{{k.label}}" aria-pressed="{{k.on}}" style="height: 44px; border: 3px solid {{k.line}}; border-radius: 14px; background: {{k.hex}}"></button></sc-for></div></div>
+        </sc-if>
+        <sc-if value="{{hint}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; padding: 12px 14px; border-radius: 14px; background: #FFF0D6; color: #6E3C00; font-size: 14px; line-height: 20px">{{hint}}</p></sc-if>
+        <sc-if value="{{hasStop}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{stop}}" style="height: 52px; border: 1.5px solid #E8A5BD; border-radius: 16px; background: #FFFFFF; font-size: 16px; font-weight: 700">{{stopLabel}}</button></sc-if>
+        <button type="button" onClick="{{save}}" disabled="{{invalid}}" style="height: 60px; border: 0; border-radius: 18px; background: {{saveBg}}; color: {{saveInk}}; font-size: 18px; font-weight: 800">Simpan</button>
+      </section>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+const rp = (n) => 'Rp ' + String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+const COLORS = [['#F6E3A6', 'Vanila'], ['#F8D35A', 'Kuning'], ['#E9B45E', 'Karamel'], ['#CF9253', 'Cokelat muda'], ['#8A5A3C', 'Cokelat'], ['#4A2A1C', 'Cokelat tua'], ['#FFFDF5', 'Putih'], ['#F29AB8', 'Merah muda'], ['#D63B5E', 'Merah'], ['#5A4A9C', 'Ungu'], ['#8FB05A', 'Hijau'], ['#9BD3BE', 'Mint']];
+const f = (name, color) => ({ name, color, off: false });
+const DATA = [
+  { name: 'Donat', stock: true, subs: [{ name: 'Klasik', price: 6000, items: [f('Gula halus', '#FBF6EF'), f('Susu vanila', '#F3DFA8'), f('Susu coklat', '#8A5A3C'), f('Original', '#E2B27A')] }, { name: 'Topping', price: 9000, items: [f('Meses coklat', '#6B4630'), f('Meses rainbow', '#F29AB8'), f('Meses mint', '#9BD3BE'), f('Lotus', '#CF9253'), f('Kacang', '#E9C486'), f('Oreo', '#3A3636'), f('Almond', '#F0DDB8'), f('Keju', '#F8D35A'), f('Chocomaltine', '#6B3F28'), f('Pistacio', '#B4CF88')] }] },
+  { name: 'Bomboloni', stock: true, subs: [{ name: 'Classic', price: 10000, items: [f('Vanila', '#F6E3A6'), f('Coklat', '#5B3423'), f('Strawberry', '#E4516F')] }, { name: 'Premium', price: 12000, items: [f('Cream cheese', '#FFFDF5'), f('Double choco', '#2E1810'), f('Lotus', '#A8662C'), f('Pistacio kunafa', '#8FB05A')] }] },
+  { name: 'Saltbread', subs: [{ name: 'Saltbread', price: 10000, items: [f('Original', '#E2B27A'), f('Pistacio', '#8FB05A'), f('Smoke beef', '#B5483A'), f('Cream cheese', '#FFFDF5')] }] },
+  { name: 'Cheese Cake', subs: [{ name: 'Cheese Cake', price: 20000, items: [f('Original', '#E9B45E'), f('Blueberry', '#5A4A9C')] }] }
+];
+DATA.forEach((c) => c.subs.forEach((x) => x.items.forEach((i) => { i.price = x.price; })));
+const K = 'Donat/Klasik', T = 'Donat/Topping', C = 'Bomboloni/Classic', P = 'Bomboloni/Premium';
+const BUNDLES = [['Paket 3 Klasik', 16000, [[K, 3]]], ['Paket 3 Topping', 25000, [[T, 3]]], ['Paket 6 Klasik', 32000, [[K, 6]]], ['Paket 6 Topping', 50000, [[T, 6]]], ['Paket Mix Donat', 40000, [[K, 3], [T, 3]]], ['Paket 3 Bomboloni Classic', 28000, [[C, 3]]], ['Paket 3 Bomboloni Premium', 34000, [[P, 3]]], ['Paket Mix Bomboloni', 62000, [[C, 3], [P, 3]]], ['Paket Klasik + Bomboloni Classic', 44000, [[K, 3], [C, 3]]], ['Paket Klasik + Bomboloni Premium', 50000, [[K, 3], [P, 3]]], ['Paket Topping + Bomboloni Classic', 53000, [[T, 3], [C, 3]]], ['Paket Topping + Bomboloni Premium', 59000, [[T, 3], [P, 3]]]];
+class Component extends DCLogic {
+  state = { data: DATA, prices: BUNDLES.map((b) => b[1]), cat: -1, form: { kind: 'bundle', bi: 0, price: '17000' } };
+  edit(fn) { this.setState((s) => { const data = JSON.parse(JSON.stringify(s.data)); const next = fn(data) || {}; return { data, form: null, ...next }; }); }
+  renderVals() {
+    const { data, prices, cat, form } = this.state, isPaket = cat < 0, c = data[cat] || { name: 'Paket', subs: [] }, F = form || {}, sub = c.subs[F.si] || {};
+    const show = (x) => this.setState({ form: { name: '', price: '', color: '#8FB05A', ...x } });
+    const set = (x) => this.setState({ form: { ...F, ...x } });
+    const k = F.kind, price = Number(F.price || 0);
+    const range = (bi) => BUNDLES[bi][2].reduce((r, [key, n]) => { const [a, b] = key.split('/'), kat = data[['Donat', 'Bomboloni'].indexOf(a)], list = kat.subs[['Klasik', 'Classic'].includes(b) ? 0 : 1].items.filter((x) => !x.off).map((x) => x.price); return list.length ? [r[0] + n * Math.min(...list), r[1] + n * Math.max(...list)] : r; }, [0, 0]);
+    const apart = (bi) => range(bi)[0];
+    const satuan = (bi) => { const [lo, hi] = range(bi); return lo === hi ? rp(lo) : rp(lo) + ' sampai ' + rp(hi); };
+    const cheaper = (bi, p) => { const d = apart(bi) - p; return d > 0 ? 'Hemat mulai ' + rp(d) : d === 0 ? 'Sama dengan beli satuan' : 'Lebih mahal ' + rp(-d) + ' dari rasa termurah'; };
+    const hasName = k !== 'price' && k !== 'bundle', hasPrice = k === 'price' || k === 'bundle' || k === 'flavor' || k === 'item', hasColor = k === 'flavor' || k === 'item';
+    const invalid = (hasName && !String(F.name || '').trim()) || (hasPrice && price <= 0);
+    const TITLE = { bundle: 'Ubah harga paket', price: 'Ubah semua harga', flavor: 'Tambah rasa', item: 'Edit rasa', subName: 'Edit nama sub kategori', catName: 'Edit kategori', sub: 'Tambah sub kategori', cat: 'Tambah menu lain' };
+    const item = k === 'item' ? sub.items[F.fi] : null;
+    return {
+      cats: data.map((x, i) => ({ name: x.name, on: i === cat, bg: i === cat ? '#FFB3CB' : '#FFFFFF', line: i === cat ? '#FFB3CB' : '#F3DCE4', pick: () => this.setState({ cat: i }) })).concat([{ name: 'Paket', on: isPaket, bg: isPaket ? '#FFB3CB' : '#FFFFFF', line: isPaket ? '#FFB3CB' : '#F3DCE4', pick: () => this.setState({ cat: -1 }) }]),
+      isPaket, notPaket: !isPaket, priceLabel: k === 'bundle' ? 'Harga paket (Rp)' : 'Harga per pcs (Rp)',
+      bundles: BUNDLES.map(([name], bi) => ({ name, price: rp(prices[bi]), note: cheaper(bi, prices[bi]), ink: apart(bi) > prices[bi] ? '#7A5565' : '#A33A00', aria: 'Ubah harga ' + name, edit: () => show({ kind: 'bundle', bi, price: String(prices[bi]) }) })),
+      catName: c.name, stockNote: isPaket ? 'Isi paket tetap. Yang bisa diubah harganya.' : c.stock ? 'Semua rasa di sini memakai stok ' + c.name + ' yang sama.' : 'Tiap rasa di sini punya stok sendiri.',
+      subs: c.subs.map((s, si) => ({ name: s.name, count: s.items.length, none: !s.items.length, rename: () => show({ kind: 'subName', si, name: s.name }), editAll: () => show({ kind: 'price', si, price: String(s.items[0].price) }), addFlavor: () => show({ kind: 'flavor', si, price: s.items.length ? String(s.items[0].price) : '' }),
+        items: s.items.map((x, fi) => ({ text: x.off ? x.name + ', tidak dijual' : x.name, price: rp(x.price), aria: 'Edit ' + x.name + ', ' + rp(x.price), color: x.color, core: c.name === 'Donat' ? 'none' : x.color, bg: x.off ? '#F7F1F3' : '#FFFFFF', ink: x.off ? '#7A5565' : '#3A1426', fade: x.off ? 0.4 : 1, edit: () => show({ kind: 'item', si, fi, name: x.name, color: x.color, price: String(x.price), to: cat + '/' + si }) })) })),
+      editCat: () => show({ kind: 'catName', name: c.name }),
+      hasMove: k === 'item', places: data.flatMap((x, ci) => x.subs.map((y, yi) => { const id = ci + '/' + yi, on = F.to === id; return { name: x.name === y.name ? x.name : x.name + ' ' + y.name, on, bg: on ? '#FFB3CB' : '#FFFFFF', line: on ? '#FFB3CB' : '#F3DCE4', pick: () => set({ to: id }) }; })),
+      addSub: () => show({ kind: 'sub' }), addCat: () => show({ kind: 'cat' }),
+      open: !!form, title: TITLE[k] || '', sub: k === 'catName' ? 'Sekarang ' + c.name : k === 'bundle' ? BUNDLES[F.bi][0] : k === 'cat' ? 'Misalnya Croissant' : k === 'sub' ? 'Di kategori ' + c.name : c.name === sub.name ? c.name : c.name + ' ' + (sub.name || ''), close: () => this.setState({ form: null }),
+      hasName, nameLabel: k === 'cat' ? 'Nama menu' : k === 'catName' ? 'Nama kategori' : k === 'sub' || k === 'subName' ? 'Nama sub kategori' : 'Nama rasa', name: F.name || '', typeName: (e) => set({ name: e.target.value.slice(0, 24) }),
+      hasPrice, priceText: F.price ? rp(F.price).slice(3) : '', typePrice: (e) => set({ price: e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 7) }),
+      hasColor, colors: COLORS.map(([hex, label]) => ({ hex, label, on: F.color === hex, line: F.color === hex ? '#3A1426' : '#F3DCE4', pick: () => set({ color: hex }) })),
+      hint: k === 'bundle' ? (price > 0 ? 'Beli satuan ' + satuan(F.bi) + '. ' + cheaper(F.bi, price) + '.' : '') : k === 'price' ? 'Berlaku untuk ' + sub.items.length + ' rasa sekaligus. Harga paket tidak ikut berubah.' : k === 'item' ? ((data[+F.to.split('/')[0]].stock ? data[+F.to.split('/')[0]].name : '') !== (c.stock ? c.name : '') ? (data[+F.to.split('/')[0]].stock ? 'Mulai sekarang memakai stok ' + data[+F.to.split('/')[0]].name + '.' : 'Mulai sekarang punya stok sendiri.') : '') : k === 'flavor' ? (c.stock ? 'Otomatis memakai stok ' + c.name + '.' : 'Punya stok sendiri. Isi jumlahnya di layar Stok.') : k === 'sub' ? 'Harga diisi per rasa setelah ini.' : k === 'cat' ? 'Tiap rasa punya stok sendiri. Rasa dan harganya diisi setelah ini.' : k === 'subName' || k === 'catName' ? 'Struk dan laporan lama tetap memakai nama lama.' : '',
+      hasStop: !!item, stopLabel: item && item.off ? 'Jual lagi' : 'Berhenti jual rasa ini', stop: () => this.edit((d) => { const x = d[cat].subs[F.si].items[F.fi]; x.off = !x.off; }),
+      invalid, saveBg: invalid ? '#F1E6EA' : '#FFB3CB', saveInk: invalid ? '#6B4356' : '#3A1426',
+      save: () => k === 'bundle' ? this.setState({ prices: prices.map((p, i) => i === F.bi ? price : p), form: null }) : this.edit((d) => { const n = String(F.name).trim(), subs = d[cat].subs;
+        if (k === 'price') subs[F.si].items.forEach((x) => { x.price = price; });
+        if (k === 'subName') subs[F.si].name = n;
+        if (k === 'catName') { if (subs.length === 1 && subs[0].name === d[cat].name) subs[0].name = n; d[cat].name = n; }
+        if (k === 'flavor') subs[F.si].items.push({ name: n, color: F.color, price, off: false });
+        if (k === 'item') { const [x] = subs[F.si].items.splice(F.fi, 1), [ci, yi] = F.to.split('/'); Object.assign(x, { name: n, color: F.color, price }); d[ci].subs[yi].items.splice(F.to === cat + '/' + F.si ? F.fi : 99, 0, x); }
+        if (k === 'sub') subs.push({ name: n, items: [] });
+        if (k === 'cat') { d.push({ name: n, subs: [{ name: n, items: [] }] }); return { cat: d.length - 1 }; } })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_exception.dart';
 import '../../core/format.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
@@ -222,9 +223,9 @@ class _UnpaidOrder extends StatelessWidget {
         const Text('Selesaikan pembayarannya di layar kasir, atau kosongkan '
             'pesanan supaya shift bisa ditutup.'),
         const SizedBox(height: 24),
-        FilledButton.tonal(
+        FilledButton(
           onPressed: onClear,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          style: AppButtons.secondLarge,
           child: const Text('Kosongkan pesanan'),
         ),
       ],

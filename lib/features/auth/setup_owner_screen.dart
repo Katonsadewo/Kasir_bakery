@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../data/providers.dart';
 import 'new_pin_screen.dart';
@@ -64,7 +65,7 @@ class _SetupOwnerScreenState extends ConsumerState<SetupOwnerScreen> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _next,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            style: AppButtons.main,
             child: const Text('Lanjut buat PIN'),
           ),
         ],

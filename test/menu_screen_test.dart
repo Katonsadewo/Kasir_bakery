@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/features/auth/login_screen.dart';
+import 'package:kasir_donat/features/cashier/cashier_tabs.dart';
 import 'package:kasir_donat/features/cashier/receipt_screen.dart';
 import 'package:kasir_donat/features/home/home_screen.dart';
 import 'package:kasir_donat/features/menu/add_menu_screen.dart';
@@ -141,7 +142,7 @@ void main() {
         findsOneWidget);
 
     await sellAsCashier(app);
-    expect(find.text('Sisa Donat 0'), findsOneWidget);
+    expect(stockCard('Donat', 0), findsOneWidget);
     await app.openTab('Saltbread');
     expect(inTile('Saltbread Original', 'Stok habis'),
         findsOneWidget);
@@ -158,9 +159,9 @@ void main() {
     await app.type(input, '3');
     await app.tapText('Simpan produksi');
     await app.tapText('Selesai');
-    expect(inTile('Saltbread Original', 'Sisa 3'), findsOneWidget);
+    expect(inTile('Saltbread Original', '3 sisa'), findsOneWidget);
     await app.tap(tile('Saltbread Original'));
-    expect(inTile('Saltbread Original', 'Sisa 2'), findsOneWidget);
+    expect(inTile('Saltbread Original', '2 sisa'), findsOneWidget);
     await app.tapText(pay(15000));
     await app.tapText('Uang pas');
     await app.tapText('Selesai');
@@ -183,7 +184,7 @@ void main() {
     await sellAsCashier(app);
     await app.openTab('Isi');
     await app.tap(tile('Isi Coklat'));
-    expect(find.text('Sisa Donat 2'), findsOneWidget);
+    expect(stockCard('Donat', 2), findsOneWidget);
     expect(isEnabled(tester, pay(8000)), isTrue);
     await app.close();
   });
@@ -335,7 +336,7 @@ void main() {
     await app.openTab('Bomboloni');
     await app.tap(tile('Bomboloni Classic Oreo'));
     expect(app.cart.total, 9000);
-    expect(find.text('Sisa Bomboloni 2'), findsOneWidget);
+    expect(stockCard('Bomboloni', 2), findsOneWidget);
     await app.close();
   });
 
@@ -389,7 +390,7 @@ void main() {
   testWidgets('ganti nama kategori dan sub kategori: kasir dan paket jalan',
       (tester) async {
     final app = await openMenu(tester, stock: {'Donat': 5});
-    await moreMenu(app, 'kategori Donat', 'Ubah nama');
+    await moreMenu(app, 'kategori Donat', 'Edit kategori');
     expect(typed(tester, 'Nama kategori'), 'Donat');
     expect(find.textContaining('Nama stoknya ikut berubah'), findsOneWidget);
     expect(find.textContaining('Nama paket tidak ikut berubah'),
@@ -414,10 +415,10 @@ void main() {
     expect(section('Donut Glaze'), findsOneWidget);
 
     await sellAsCashier(app);
-    expect(find.text('Sisa Donut 5'), findsOneWidget);
+    expect(stockCard('Donut', 5), findsOneWidget);
     await app.openTab('Glaze');
     await app.tap(tile('Glaze Oreo'));
-    expect(find.text('Sisa Donut 4'), findsOneWidget);
+    expect(stockCard('Donut', 4), findsOneWidget);
     await app.openTab('Paket');
     await app.tapText('Paket 3 Topping');
     expect(find.text('Donut Glaze'), findsOneWidget);
@@ -431,9 +432,12 @@ void main() {
 
   testWidgets('menu lain: nama kategori dan sub kategori berganti bersama',
       (tester) async {
-    for (final target in ['kategori Saltbread', 'sub kategori Saltbread']) {
+    for (final (target, action) in [
+      ('kategori Saltbread', 'Edit kategori'),
+      ('sub kategori Saltbread', 'Ubah nama'),
+    ]) {
       final app = await openMenu(tester, arrange: (shop) => shop.addSaltbread());
-      await moreMenu(app, target, 'Ubah nama');
+      await moreMenu(app, target, action);
       expect(find.textContaining('keduanya ikut berubah'), findsOneWidget);
       await app.type(
           find.byType(TextField), 'Roti asin');
@@ -506,7 +510,7 @@ void main() {
       final app =
           await openMenu(tester, stock: {'Donat': 9, 'Bomboloni': 9});
       Finder tabText(String label) => find.descendant(
-          of: find.byType(TabBar), matching: find.text(label));
+          of: find.byType(CashierTabs), matching: find.text(label));
 
       await moreMenu(app, '$level $name', 'Berhenti jual');
       expect(find.textContaining('paket yang memakainya juga tidak tampil'),
@@ -663,7 +667,7 @@ void main() {
     ),
     (
       RenameScreen,
-      (app) => moreMenu(app, 'kategori Donat', 'Ubah nama'),
+      (app) => moreMenu(app, 'kategori Donat', 'Edit kategori'),
       {'Nama kategori': 'Donut'}
     ),
     (
@@ -770,7 +774,7 @@ void main() {
       await app.back();
       await moreMenu(app, 'sub kategori Donat Klasik', 'Semua harga');
       await app.back();
-      await moreMenu(app, 'kategori Saltbread', 'Ubah nama');
+      await moreMenu(app, 'kategori Saltbread', 'Edit kategori');
       await app.back();
       await app.tap(action('Tambah sub kategori di Bomboloni'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);

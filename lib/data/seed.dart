@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../core/ids.dart';
 import '../core/time.dart';
+import '../domain/flavor_shape.dart';
 import 'app_database.dart';
 
 // "Donat Topping" dan seterusnya di bawah ini adalah kunci untuk menurunkan id
@@ -102,6 +103,9 @@ Future<void> seedInitialData(AppDatabase db) async {
             name: name,
             stockItemId: Value(stockId),
             separateTabs: Value(name == 'Donat'),
+            shape: Value(
+                (name == 'Donat' ? FlavorShape.donut : FlavorShape.filled)
+                    .name),
             sortOrder: Value(i),
             createdAt: now,
             updatedAt: now,

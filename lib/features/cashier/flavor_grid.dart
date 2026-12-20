@@ -1,15 +1,14 @@
-import 'dart:math' as math;
-
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/flavor_image.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
-import '../menu/flavor_image.dart';
 import 'cart_actions.dart';
+import 'flavor_tile_layout.dart';
 import 'qty_dialog.dart';
 
 /// Isi satu tab satuan: grid kotak rasa, dikelompokkan per sub kategori.
@@ -20,51 +19,72 @@ class FlavorGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    return CustomScrollView(
-      slivers: [
-        for (final single in tab.singles) ...[
-          if (tab.showTitles)
+    final text = Theme.of(context).textTheme;
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth - 32;
+      // Tablet: gambar dan tulisan lebih besar.
+      final large = width >= 560;
+      return CustomScrollView(
+        slivers: [
+          for (final single in tab.singles) ...[
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               sliver: SliverToBoxAdapter(
-                child: Text(single.name,
-                    style: Theme.of(context).textTheme.titleLarge),
+                child: Semantics(
+                  header: true,
+                  child: Text(single.fullName, style: text.titleSmall),
+                ),
               ),
             ),
-          SliverPadding(
-            padding: const EdgeInsets.all(12),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: scaler.scale(16) * 10,
-                // Cukup untuk gambar, nama dua baris, dan sisa atau alasan dua
-                // baris.
-                mainAxisExtent: 32 +
-                    math.max(_imageSize, scaler.scale(14) * 1.5) +
-                    scaler.scale(16) * 3 +
-                    scaler.scale(14) * 3,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: _grid(
+                single,
+                FlavorTileLayout.of(
+                  context,
+                  width: width,
+                  target: large ? 150 : 100,
+                  gap: large ? 12 : 8,
+                  image: large ? 92 : 40,
+                  space: large ? 10 : 5,
+                  minHeight: large ? 216 : 106,
+                  name: text.bodyLarge!
+                      .copyWith(fontSize: large ? 18 : 14, height: 1.25),
+                  small: text.labelSmall!
+                      .copyWith(fontSize: large ? 16 : 13, height: 1.3),
+                  names: [for (final f in single.flavors) f.name],
+                  // Harga, dan sisa bila tiap rasa punya stok sendiri.
+                  lines: single.category.stockItemId == null ? 2 : 1,
+                ),
               ),
-              itemCount: single.flavors.length,
-              itemBuilder: (_, i) => FlavorTile(
-                  single: single, flavor: single.flavors[i]),
             ),
-          ),
+          ],
+          const SliverPadding(padding: EdgeInsets.only(bottom: 12)),
         ],
-      ],
-    );
+      );
+    });
   }
-}
 
-const _imageSize = 36.0;
+  Widget _grid(SingleWithFlavors single, FlavorTileLayout layout) =>
+      SliverGrid.builder(
+        gridDelegate: layout.grid,
+        itemCount: single.flavors.length,
+        itemBuilder: (_, i) => FlavorTile(
+            single: single, flavor: single.flavors[i], layout: layout),
+      );
+}
 
 /// Kotak satu rasa: ketuk = +1, tekan lama = ketik jumlah atau tandai habis.
 class FlavorTile extends ConsumerWidget {
-  const FlavorTile({super.key, required this.single, required this.flavor});
+  const FlavorTile(
+      {super.key,
+      required this.single,
+      required this.flavor,
+      required this.layout});
 
   final SingleWithFlavors single;
   final Flavor flavor;
+  final FlavorTileLayout layout;
 
   String get _name => single.labelOf(flavor);
 
@@ -118,8 +138,6 @@ class FlavorTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stock = ref.watch(availabilityProvider(null));
     if (stock == null) return const SizedBox.shrink();
-    final text = Theme.of(context).textTheme;
-    final colors = Theme.of(context).colorScheme;
     final qty =
         ref.watch(cartProvider).valueOrNull?.singleLineOf(flavor.id)?.qty ?? 0;
     final soldOut = stock.isSoldOut(flavor.id);
@@ -138,74 +156,29 @@ class FlavorTile extends ConsumerWidget {
         customSemanticsActions: {
           CustomSemanticsAction(label: _markLabel(!soldOut)): confirmMark,
         },
-        child: Card(
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          color: qty > 0 ? colors.primaryContainer : null,
-          child: InkWell(
-            onTap: block == null
-                ? () => showErrors(context,
-                    ref.read(cartProvider.notifier).addSingle(single, flavor))
-                : null,
-            onLongPress: maxQty > 0
-                ? () => _typeQty(context, ref,
-                    qty: qty, max: maxQty, soldOut: soldOut)
-                : confirmMark,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Alasannya tidak ikut redup supaya tetap terbaca.
-                  Expanded(
-                    child: Opacity(
-                      opacity: block == null ? 1 : 0.45,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              FlavorImage(
-                                  color: flavor.color, size: _imageSize),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerRight,
-                                  child: Text(formatRupiah(flavor.price)),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Flexible(
-                            child: Text(flavor.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.titleMedium),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Text(block ?? (ownStock ? 'Sisa $left' : ''),
-                            maxLines: 2, overflow: TextOverflow.ellipsis),
-                      ),
-                      if (qty > 0)
-                        Text('${qty}x',
-                            style: text.titleMedium?.copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: FlavorTileBox(
+          layout: layout,
+          image: FlavorImage(
+              shape: single.shape, color: flavor.color, size: layout.image),
+          name: flavor.name,
+          qty: qty,
+          enabled: block == null,
+          onTap: block == null
+              ? () => showErrors(context,
+                  ref.read(cartProvider.notifier).addSingle(single, flavor))
+              : null,
+          onLongPress: maxQty > 0
+              ? () => _typeQty(context, ref,
+                  qty: qty, max: maxQty, soldOut: soldOut)
+              : confirmMark,
+          block: switch (BlockLabel.reasonOf(stock, flavor.id, left: left)) {
+            null => null,
+            final reason => BlockLabel(reason, semanticsLabel: block),
+          },
+          below: [
+            Text(formatRupiah(flavor.price)),
+            if (ownStock) LeftPill(left, selected: qty > 0),
+          ],
         ),
       ),
     );

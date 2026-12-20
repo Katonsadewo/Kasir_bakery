@@ -203,7 +203,7 @@ void main() {
     expectRow('Donat', ['Sisa kemarin 63 · Produksi 50', 'Sisa 113']);
     await app.tapText('Selesai');
     await app.openCashier();
-    expect(find.text('Sisa Donat 113'), findsOneWidget);
+    expect(stockCard('Donat', 113), findsOneWidget);
     await app.close();
   });
 

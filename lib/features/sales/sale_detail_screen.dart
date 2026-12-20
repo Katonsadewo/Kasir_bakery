@@ -92,7 +92,7 @@ class _VoidAction extends StatelessWidget {
     return OutlinedButton.icon(
       onPressed: onVoid,
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
+        minimumSize: const Size.fromHeight(60),
         foregroundColor: Theme.of(context).colorScheme.error,
       ),
       icon: const Icon(Icons.cancel_outlined),

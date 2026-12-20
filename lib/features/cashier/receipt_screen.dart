@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/widgets/bottom_action.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../data/providers.dart';
 import 'receipt_card.dart';
@@ -36,13 +37,9 @@ class ReceiptScreen extends ConsumerWidget {
         ],
       ),
       // Selalu terlihat, sepanjang apa pun struknya.
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          child: const Text('Transaksi baru'),
-        ),
+      bottomNavigationBar: BottomAction(
+        label: 'Transaksi baru',
+        onPressed: () => Navigator.of(context).pop(),
       ),
     );
   }

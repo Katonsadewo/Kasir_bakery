@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/centered_body.dart';
+import '../../core/widgets/error_card.dart';
 import '../../core/widgets/qty_stepper.dart';
 import '../../core/widgets/text_dialog.dart';
 import '../../data/providers.dart';
@@ -17,6 +19,8 @@ class CartPanel extends ConsumerWidget {
   const CartPanel({super.key, this.isSheet = false});
 
   final bool isSheet;
+
+  static const _side = 16.0;
 
   Future<void> _editNote(
       BuildContext context, WidgetRef ref, String current) async {
@@ -41,6 +45,23 @@ class CartPanel extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Colors.transparent,
+          toolbarHeight: 72,
+          titleSpacing: _side,
+          title: const Text('Pesanan'),
+          actions: [
+            if (isSheet)
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: AppButtons.second.copyWith(
+                    shape: const WidgetStatePropertyAll(StadiumBorder())),
+                child: const Text('Tutup'),
+              ),
+            const SizedBox(width: _side),
+          ],
+        ),
         body: Builder(
           builder: (context) => cart.isEmpty
               ? const Center(
@@ -51,19 +72,8 @@ class CartPanel extends ConsumerWidget {
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(_side, 0, _side, 16),
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                            child: Text('Pesanan', style: text.titleLarge)),
-                        TextButton.icon(
-                          onPressed: () => confirmClearCart(context, ref),
-                          icon: const Icon(Icons.delete_sweep_outlined),
-                          label: const Text('Kosongkan'),
-                        ),
-                      ],
-                    ),
                     const _ProblemCard(),
                     for (final line in cart.lines)
                       _CartLineRow(key: ValueKey(line.id), line: line),
@@ -76,11 +86,21 @@ class CartPanel extends ConsumerWidget {
                           : 'Catatan: ${cart.note}'),
                       onTap: () => _editNote(context, ref, cart.note),
                     ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => confirmClearCart(context, ref),
+                        style: TextButton.styleFrom(
+                            padding: const EdgeInsets.only(right: 12)),
+                        icon: const Icon(Icons.delete_sweep_outlined),
+                        label: const Text('Kosongkan'),
+                      ),
+                    ),
                   ],
                 ),
         ),
         bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.all(16),
+          minimum: const EdgeInsets.fromLTRB(_side, 12, _side, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,11 +109,12 @@ class CartPanel extends ConsumerWidget {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('Total · ${cart.pieces} pcs', style: text.titleMedium),
-                  Text(formatRupiah(cart.total), style: text.titleLarge),
+                  Text('Total · ${cart.pieces} pcs', style: text.bodyLarge),
+                  Text(formatRupiah(cart.total),
+                      style: isSheet ? text.headlineMedium : text.headlineLarge),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               PayButton(closeSheet: isSheet),
             ],
           ),
@@ -120,7 +141,8 @@ class PayButton extends ConsumerWidget {
     final navigator = Navigator.of(context);
     if (closeSheet) navigator.pop();
     navigator.push(MaterialPageRoute<void>(
-        builder: (_) => PaymentScreen(total: cart.total)));
+        builder: (_) =>
+            PaymentScreen(total: cart.total, pieces: cart.pieces)));
   }
 
   @override
@@ -131,11 +153,10 @@ class PayButton extends ConsumerWidget {
         ref.watch(cartProblemsProvider).isEmpty;
     return FilledButton(
       onPressed: canPay ? () => _pay(context, ref) : null,
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+      style: AppButtons.main,
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text('Bayar ${formatRupiah(cart?.total ?? 0)}',
-            style: const TextStyle(fontSize: 18)),
+        child: Text('Bayar ${formatRupiah(cart?.total ?? 0)}'),
       ),
     );
   }
@@ -150,31 +171,15 @@ class _ProblemCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final problems = ref.watch(cartProblemsProvider);
     if (problems.isEmpty) return const SizedBox.shrink();
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      color: colors.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              ['Belum bisa dibayar:', ...problems].join('\n'),
-              style: TextStyle(color: colors.onErrorContainer),
-            ),
-            if (ref.watch(cartOutdatedProvider)) ...[
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () => showErrors(
-                    context, ref.read(cartProvider.notifier).updateToMenu()),
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48)),
-                child: const Text('Perbarui pesanan'),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return ErrorCard(
+      ['Belum bisa dibayar:', ...problems].join('\n'),
+      action: ref.watch(cartOutdatedProvider)
+          ? FilledButton(
+              onPressed: () => showErrors(
+                  context, ref.read(cartProvider.notifier).updateToMenu()),
+              child: const Text('Perbarui pesanan'),
+            )
+          : null,
     );
   }
 }
@@ -216,9 +221,15 @@ class _CartLineRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
       ),
-      child: line.isBundle
-          ? _bundleRow(context, ref, notifier)
-          : _singleRow(context, ref, notifier),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+              bottom: BorderSide(color: AppColors.lineSoft, width: 1.5)),
+        ),
+        child: line.isBundle
+            ? _bundleRow(context, ref, notifier)
+            : _singleRow(context, ref, notifier),
+      ),
     );
   }
 
@@ -264,7 +275,9 @@ class _CartLineRow extends ConsumerWidget {
           ),
         ),
         IconButton(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          style: IconButton.styleFrom(
+              fixedSize: const Size.square(48),
+              backgroundColor: AppColors.pinkSoft),
           tooltip: 'Hapus ${line.title}',
           onPressed: () => showErrors(context, notifier.removeLine(line.id)),
           icon: const Icon(Icons.delete_outline),

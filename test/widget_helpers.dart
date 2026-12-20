@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -5,8 +6,11 @@ import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/features/cashier/cash_keypad.dart';
 import 'package:kasir_donat/features/cashier/cashier_screen.dart';
+import 'package:kasir_donat/features/cashier/cashier_tabs.dart';
 import 'package:kasir_donat/features/cashier/flavor_grid.dart';
+import 'package:kasir_donat/features/cashier/stock_bar.dart';
 import 'package:kasir_donat/main.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +18,20 @@ import 'helpers.dart';
 
 const phone = Size(360, 640);
 const tablet = Size(1280, 800);
+
+/// Huruf asli aplikasi. Huruf bawaan tes jauh lebih lebar, jadi hanya dengan ini
+/// tulisan yang terpotong di perangkat ketahuan.
+Future<void> loadAppFonts() async {
+  final jakarta = FontLoader('PlusJakartaSans');
+  for (final weight in ['Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    jakarta.addFont(
+        rootBundle.load('assets/fonts/PlusJakartaSans-$weight.ttf'));
+  }
+  await jakarta.load();
+  await (FontLoader('MaterialIcons')
+        ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
+      .load();
+}
 
 /// Aplikasi utuh di atas database contoh, sudah masuk sebagai [user].
 class AppTester {
@@ -161,8 +179,18 @@ class AppTester {
     expect(find.byType(CashierScreen), findsOneWidget);
   }
 
-  Future<void> openTab(String label) =>
-      tap(find.descendant(of: find.byType(TabBar), matching: find.text(label)));
+  /// Tab kasir, atau tab layar lain.
+  Future<void> openTab(String label) => tap(find.descendant(
+      of: find.byWidgetPredicate((w) => w is CashierTabs || w is TabBar),
+      matching: find.text(label)));
+
+  /// Menekan tombol angka di layar pembayaran, misal ['1', '0', '000'].
+  Future<void> pressKeys(List<String> keys) async {
+    for (final key in keys) {
+      await tap(find.descendant(
+          of: find.byType(CashKeypad), matching: find.text(key)));
+    }
+  }
 
   Cart get cart => container.read(cartProvider).requireValue;
 
@@ -205,12 +233,30 @@ bool isEnabled(WidgetTester tester, String text) => tester
         matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)))
     .enabled;
 
-bool tooltipEnabled(WidgetTester tester, String tooltip) =>
-    tester
-        .widget<IconButton>(find.ancestor(
-            of: find.byTooltip(tooltip), matching: find.byType(IconButton)))
-        .onPressed !=
-    null;
+/// Tombol ikon atau kotak rasa paket dengan keterangan [tooltip] bisa ditekan.
+bool tooltipEnabled(WidgetTester tester, String tooltip) {
+  final icon = find.ancestor(
+      of: find.byTooltip(tooltip), matching: find.byType(IconButton));
+  if (icon.evaluate().isNotEmpty) {
+    return tester.widget<IconButton>(icon).onPressed != null;
+  }
+  return tester
+          .widget<InkWell>(find.descendant(
+              of: find.byTooltip(tooltip), matching: find.byType(InkWell)))
+          .onTap !=
+      null;
+}
+
+/// Kartu stok induk di atas layar kasir, dengan sisa [left].
+Finder stockCard(String name, int left) => find.byWidgetPredicate(
+    (w) => w is StockCard && w.level.name == name && w.left == left);
+
+/// Keterangan dan jumlah di layar pembayaran, misal ('Kurang', 2000).
+Finder amountBox(String label, int amount) => find.ancestor(
+    of: find.text(label),
+    matching: find.ancestor(
+        of: find.text(formatRupiah(amount)),
+        matching: find.byType(MergeSemantics)));
 
 String pay(int amount) => 'Bayar ${formatRupiah(amount)}';
 

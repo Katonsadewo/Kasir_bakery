@@ -49,6 +49,10 @@ class Categories extends Table {
   /// Di kasir tiap sub kategori mendapat tab sendiri, bukan satu tab bersama.
   BoolColumn get separateTabs =>
       boolean().withDefault(const Constant(false))();
+
+  /// Bentuk gambar semua rasanya: donut | filled | bread | cake | other. Dibaca
+  /// lewat FlavorShape.parse.
+  TextColumn get shape => text().withDefault(const Constant('other'))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   IntColumn get createdAt => integer()();

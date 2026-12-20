@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/money_field.dart';
 import '../../data/providers.dart';
@@ -52,7 +53,7 @@ class _OpenShiftScreenState extends ConsumerState<OpenShiftScreen> {
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _busy || _openingCash == null ? null : _open,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            style: AppButtons.main,
             child: const Text('Buka shift'),
           ),
         ],

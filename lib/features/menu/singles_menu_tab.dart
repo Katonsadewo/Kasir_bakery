@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/flavor_image.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
+import '../../domain/flavor_shape.dart';
 import 'add_menu_screen.dart';
 import 'flavor_form_screen.dart';
-import 'flavor_image.dart';
 import 'menu_widgets.dart';
 import 'price_form_screens.dart';
 import 'rename_screen.dart';
@@ -23,10 +25,9 @@ class SinglesMenuTab extends StatelessWidget {
     return MenuList(
       children: [
         if (canEdit)
-          FilledButton.tonalIcon(
+          FilledButton.icon(
             onPressed: () => openMenuForm(context, const AddMenuScreen()),
-            style:
-                FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            style: AppButtons.secondLarge,
             icon: const Icon(Icons.add),
             label: const Text('Tambah menu lain'),
           )
@@ -100,7 +101,7 @@ class _CategoryCard extends ConsumerWidget {
                   ? MenuMoreButton(
                       target: 'kategori ${category.name}',
                       actions: {
-                        'Ubah nama': () => openMenuForm(
+                        'Edit kategori': () => openMenuForm(
                             context, RenameScreen(category: item)),
                         _sellingLabel(category.isActive): () =>
                             _setActive(context, ref, !category.isActive),
@@ -278,6 +279,7 @@ class SubcategorySection extends ConsumerWidget {
                   child: _FlavorRow(
                     label: single.labelOf(flavor),
                     flavor: flavor,
+                    shape: single.shape,
                     onEdit: canEdit
                         ? () => openMenuForm(
                             context,
@@ -302,6 +304,7 @@ class _FlavorRow extends StatelessWidget {
   const _FlavorRow({
     required this.label,
     required this.flavor,
+    required this.shape,
     required this.onEdit,
     required this.onSelling,
   });
@@ -309,6 +312,7 @@ class _FlavorRow extends StatelessWidget {
   /// Nama lengkap untuk keterangan tombol.
   final String label;
   final Flavor flavor;
+  final FlavorShape shape;
 
   /// Null bila pengguna hanya boleh melihat.
   final VoidCallback? onEdit;
@@ -322,7 +326,7 @@ class _FlavorRow extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Opacity(
         opacity: flavor.isActive ? 1 : 0.45,
-        child: FlavorImage(color: flavor.color),
+        child: FlavorImage(shape: shape, color: flavor.color, size: 36),
       ),
       title: Text(flavor.name),
       subtitle: Column(

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/app_exception.dart';
 import 'package:kasir_donat/data/export/report_file_output.dart';
@@ -292,9 +291,7 @@ void main() {
   for (final size in [phone, tablet]) {
     testWidgets('teks besar di $size', (tester) async {
       // Font bawaan tes jauh lebih lebar daripada huruf di perangkat.
-      await (FontLoader('Roboto')
-            ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf')))
-          .load();
+      await loadAppFonts();
       // Januari: judul pemilih tanggal memuat tahun, jadi paling panjang.
       final app = await open(tester,
           size: size,

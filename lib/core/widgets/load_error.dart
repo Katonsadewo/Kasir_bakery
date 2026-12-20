@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_exception.dart';
+import '../theme.dart';
 
 /// Pengganti isi layar saat datanya gagal dimuat.
 class LoadError extends StatelessWidget {
@@ -19,9 +20,9 @@ class LoadError extends StatelessWidget {
           children: [
             Text(messageOf(error), textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton.tonal(
+            FilledButton(
               onPressed: onRetry,
-              style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+              style: AppButtons.second,
               child: const Text('Coba lagi'),
             ),
           ],

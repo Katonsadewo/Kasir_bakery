@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
+import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/info_card.dart';
@@ -173,7 +174,7 @@ class _ShiftCard extends StatelessWidget {
     final canSell = open != null && open.user.id == user.id;
     final canClose = open != null && (canSell || user.isOwner);
     final buttonStyle =
-        FilledButton.styleFrom(minimumSize: const Size.fromHeight(56));
+        AppButtons.main;
 
     return Card(
       child: Padding(
@@ -204,9 +205,9 @@ class _ShiftCard extends StatelessWidget {
                   style: buttonStyle,
                   child: const Text('Buka shift'))
             else if (canClose)
-              FilledButton.tonal(
+              FilledButton(
                   onPressed: onClose,
-                  style: buttonStyle,
+                  style: AppButtons.secondLarge,
                   child: const Text('Tutup shift'))
             else
               Text('Minta ${open.user.name} atau owner menutup shift ini dulu.'),

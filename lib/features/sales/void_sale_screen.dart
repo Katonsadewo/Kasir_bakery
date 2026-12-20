@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/navigation.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/centered_body.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/sales_repository.dart';
@@ -107,7 +108,7 @@ class _VoidSaleScreenState extends ConsumerState<VoidSaleScreen> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _reason.text.trim().isEmpty ? null : _next,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            style: AppButtons.main,
             child: const Text('Lanjut ke PIN owner'),
           ),
         ],

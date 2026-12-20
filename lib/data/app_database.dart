@@ -36,7 +36,7 @@ class AppDatabase extends _$AppDatabase {
   final int Function() _now;
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +49,7 @@ class AppDatabase extends _$AppDatabase {
           if (from < 3) await migrateToV3(this);
           if (from < 4) await migrateToV4(this);
           if (from < 5) await migrateToV5(this, today: businessDateOf(_now()));
+          if (from < 6) await migrateToV6(this);
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

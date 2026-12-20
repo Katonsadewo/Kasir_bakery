@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// Numpad PIN 4 sampai 6 angka. [onSubmit] dipanggil saat tombol OK ditekan,
 /// lalu isian dikosongkan lagi.
 class PinPad extends StatefulWidget {
@@ -135,9 +137,11 @@ class _PadKey extends StatelessWidget {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: filled
-            ? FilledButton(onPressed: onPressed, style: style, child: child)
-            : FilledButton.tonal(onPressed: onPressed, style: style, child: child),
+        child: FilledButton(
+          onPressed: onPressed,
+          style: filled ? style : style.merge(AppButtons.second),
+          child: child,
+        ),
       ),
     );
   }

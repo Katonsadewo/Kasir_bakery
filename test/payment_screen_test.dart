@@ -22,18 +22,17 @@ void main() {
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(12000));
 
-    // Keyboard tidak langsung muncul menutupi tombol pecahan.
-    expect(tester.testTextInput.isVisible, isFalse);
+    // Uang diketik dengan tombol di layar, tanpa keyboard sistem.
+    expect(find.byType(TextField), findsNothing);
     expect(isEnabled(tester, 'Selesai'), isFalse);
 
-    await app.type(find.byType(TextField), '10000');
-    expect(find.text('Kurang ${formatRupiah(2000)}'), findsOneWidget);
+    await app.pressKeys(['1', '0', '000']);
+    expect(amountBox('Kurang', 2000), findsOneWidget);
     expect(isEnabled(tester, 'Selesai'), isFalse);
 
-    await app.tapText(formatRupiah(50000));
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        '50.000');
-    expect(find.text('Kembalian ${formatRupiah(38000)}'), findsOneWidget);
+    await app.tapText('50.000');
+    expect(amountBox('Uang diterima', 50000), findsOneWidget);
+    expect(amountBox('Kembalian', 38000), findsOneWidget);
 
     await tester.ensureVisible(find.text('Selesai'));
     await tester.tap(find.text('Selesai'));
@@ -67,7 +66,7 @@ void main() {
     expect(find.byType(CashierScreen), findsOneWidget);
     expect(find.byType(PaymentScreen), findsNothing);
     expect(isEnabled(tester, pay(0)), isFalse);
-    expect(find.text('Sisa Donat 3'), findsOneWidget);
+    expect(stockCard('Donat', 3), findsOneWidget);
     await app.close();
   });
 
@@ -103,18 +102,20 @@ void main() {
     await app.close();
   });
 
-  testWidgets('pecahan dan tombol Selesai terjangkau saat keyboard terbuka',
+  testWidgets('QRIS: tombol bayar terjangkau saat keyboard terbuka',
       (tester) async {
     final app = await AppTester.start(tester, stock: {'Donat': 5});
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(6000));
+    await app.tapText('QRIS');
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    await app.type(find.byType(TextField), '7000');
-    expect(tester.getBottomLeft(find.text('Selesai')).dy,
+    await app.type(find.byType(TextField), 'AB12');
+    expect(tester.getBottomLeft(find.text('Sudah dibayar')).dy,
         lessThan(phone.height - 300));
-    await app.tapText(formatRupiah(10000));
-    expect(find.text('Kembalian ${formatRupiah(4000)}'), findsOneWidget);
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
+    await app.tapText('Sudah dibayar');
+    expect(find.byType(ReceiptScreen), findsOneWidget);
     await app.close();
   });
 

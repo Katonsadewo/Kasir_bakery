@@ -497,6 +497,36 @@ String _v5Prefixed(String prefix, String name) {
   return key(name).startsWith(key(prefix)) ? name : '$prefix $name';
 }
 
+/// Versi 5 -> 6: bentuk gambar rasa per kategori. SQL tetap; lihat
+/// [migrateToV2]. Kategori bawaan dikenali dari id-nya karena namanya bisa sudah
+/// diganti; bentuk kategori lain dipilih owner.
+Future<void> migrateToV6(AppDatabase db) async {
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+
+  await db.transaction(() async {
+    await _rebuild(
+      db,
+      table: 'categories',
+      columns: '"id" TEXT NOT NULL, "name" TEXT NOT NULL, '
+          '"stock_item_id" TEXT NULL REFERENCES stock_items (id), '
+          '"separate_tabs" INTEGER NOT NULL DEFAULT 0 '
+          'CHECK ("separate_tabs" IN (0, 1)), '
+          '"shape" TEXT NOT NULL DEFAULT \'other\', '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_categories (rowid, id, name, stock_item_id, '
+          'separate_tabs, shape, is_active, sort_order, created_at, updated_at) '
+          'SELECT rowid, id, name, stock_item_id, separate_tabs, '
+          "CASE id WHEN ?1 THEN 'donut' WHEN ?2 THEN 'filled' ELSE 'other' END, "
+          'is_active, sort_order, created_at, updated_at FROM categories',
+      args: [menuId('category', 'Donat'), menuId('category', 'Bomboloni')],
+    );
+    await db.customStatement('PRAGMA user_version = 6');
+  });
+}
+
 /// Membuat ulang [table] dengan [columns] baru. [copy] menyalin isinya ke
 /// new_[table]; rowid ikut disalin karena menentukan urutan tampil.
 Future<void> _rebuild(

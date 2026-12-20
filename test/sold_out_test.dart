@@ -172,6 +172,35 @@ void main() {
           isNull);
     });
 
+    test('cincin stok', () {
+      StockRing ring(int carried, int produced,
+              {int sold = 0, int discarded = 0, int adjusted = 0, int? left}) =>
+          StockLevel(
+            stockItemId: 'd',
+            name: 'Donat',
+            carried: carried,
+            produced: produced,
+            sold: sold,
+            discarded: discarded,
+            adjusted: adjusted,
+          ).ring(left: left);
+      expect(ring(10, 40, sold: 20, discarded: 10), (fill: 0.5, total: 40));
+      // Sudah dikurangi isi keranjang.
+      expect(ring(0, 40, sold: 20, left: 10), (fill: 0.25, total: 40));
+      expect(ring(0, 40, adjusted: -30), (fill: 0.25, total: 40));
+      expect(ring(0, 5, sold: 5), (fill: 0.0, total: 5));
+      // Pembagi 0.
+      expect(ring(0, 0), (fill: 0.0, total: 0));
+      expect(ring(4, 0, discarded: 4), (fill: 0.0, total: 0));
+      // Hitungan menemukan lebih banyak dari pembaginya.
+      expect(ring(0, 3, adjusted: 2), (fill: 1.0, total: 5));
+      expect(ring(0, 0, adjusted: 2, left: 1), (fill: 0.5, total: 2));
+      // Pembagi minus: temuan hitungan lalu dibuang.
+      expect(ring(0, 0, adjusted: 3, discarded: 3), (fill: 0.0, total: 0));
+      expect(ring(0, 5, left: 9).fill, 1);
+      expect(ring(0, 5, left: -1).fill, 0);
+    });
+
     test('menu lain: stok per rasa, rasa lain tidak terpengaruh', () {
       const s = Availability(
         levels: {

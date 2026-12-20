@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// Tombol utama di bawah layar, tetap terlihat di atas keyboard. Untuk
 /// Scaffold.bottomNavigationBar.
 class BottomAction extends StatelessWidget {
@@ -23,10 +25,14 @@ class BottomAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final note = this.note;
-    return Padding(
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.line, width: 1.5)),
+      ),
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
-        minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        minimum: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,9 +52,8 @@ class BottomAction extends StatelessWidget {
             ],
             FilledButton(
               onPressed: onPressed,
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56)),
-              child: Text(label),
+              style: AppButtons.main,
+              child: Text(label, textAlign: TextAlign.center),
             ),
           ],
         ),

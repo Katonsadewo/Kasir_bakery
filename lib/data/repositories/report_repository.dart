@@ -484,6 +484,7 @@ class ReportRepository {
           flavorId: item.flavorId,
           categoryId: item.categoryId,
           categoryName: item.categoryName,
+          shape: item.shape,
         );
         if (carries) left[id] = level.available;
 

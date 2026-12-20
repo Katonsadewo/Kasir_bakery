@@ -3,13 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/domain/flavor_shape.dart';
 import 'package:kasir_donat/features/auth/login_screen.dart';
 import 'package:kasir_donat/features/cashier/bundle_picker_screen.dart';
+import 'package:kasir_donat/features/cashier/bundle_tab.dart';
 import 'package:kasir_donat/features/cashier/cart_panel.dart';
 import 'package:kasir_donat/features/cashier/cashier_screen.dart';
+import 'package:kasir_donat/features/cashier/cashier_tabs.dart';
 import 'package:kasir_donat/features/cashier/flavor_grid.dart';
 import 'package:kasir_donat/features/cashier/payment_screen.dart';
 import 'package:kasir_donat/features/cashier/receipt_screen.dart';
+import 'package:kasir_donat/features/cashier/stock_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widget_helpers.dart';
@@ -30,8 +34,8 @@ void main() {
 
     await app.tap(tile('Klasik Original'));
     await app.tap(tile('Klasik Original'));
-    expect(inTile('Klasik Original', '2x'), findsOneWidget);
-    expect(find.text('Sisa Donat 8'), findsOneWidget);
+    expect(inTile('Klasik Original', '2'), findsOneWidget);
+    expect(stockCard('Donat', 8), findsOneWidget);
     expect(isEnabled(tester, pay(12000)), isTrue);
 
     await app.longPress(tile('Klasik Original'));
@@ -62,7 +66,7 @@ void main() {
 
     // Stok dipakai bersama, jadi rasa lain ikut tidak bisa ditambah.
     for (final name in ['Klasik Original', 'Klasik Susu vanila']) {
-      expect(inTile(name, 'Semua Donat sudah di pesanan'), findsOneWidget);
+      expect(inTile(name, 'Semua sudah di pesanan'), findsOneWidget);
       expect(inkOf(tester, name).onTap, isNull);
       expect(isDim(tester, name), isTrue);
     }
@@ -73,7 +77,7 @@ void main() {
     expect(isDim(tester, 'Klasik Susu vanila'), isFalse);
 
     await app.openTab('Bomboloni');
-    expect(inTile('Bomboloni Classic Vanila', 'Stok Bomboloni habis'),
+    expect(inTile('Bomboloni Classic Vanila', 'Stok habis'),
         findsOneWidget);
     expect(inkOf(tester, 'Bomboloni Classic Vanila').onTap, isNull);
     expect(isDim(tester, 'Bomboloni Classic Vanila'), isTrue);
@@ -89,16 +93,16 @@ void main() {
       await app.tap(tile('Klasik Original'));
       for (final tab in ['Klasik', 'Topping', 'Bomboloni', 'Paket']) {
         await app.openTab(tab);
-        expect(find.text('Sisa Donat 9').hitTestable(), findsOneWidget);
-        expect(find.text('Sisa Bomboloni 10').hitTestable(), findsOneWidget);
+        expect(stockCard('Donat', 9).hitTestable(), findsOneWidget);
+        expect(stockCard('Bomboloni', 10).hitTestable(), findsOneWidget);
         expect(
             find.descendant(
                 of: find.byType(FlavorTile),
-                matching: find.textContaining('Sisa')),
+                matching: find.textContaining('sisa')),
             findsNothing);
         await tester.drag(find.byType(TabBarView), const Offset(0, -300));
         await app.settle();
-        expect(find.text('Sisa Donat 9').hitTestable(), findsOneWidget);
+        expect(stockCard('Donat', 9).hitTestable(), findsOneWidget);
       }
       await app.db(() => app.container.read(cartProvider.notifier).saveBundle(
           app.shop.products['Paket Klasik + Bomboloni Classic']!,
@@ -110,8 +114,8 @@ void main() {
             app.shop.pick('Bomboloni Classic Vanila', 3),
           ])));
       await app.settle();
-      expect(find.text('Sisa Donat 6'), findsOneWidget);
-      expect(find.text('Sisa Bomboloni 7'), findsOneWidget);
+      expect(stockCard('Donat', 6), findsOneWidget);
+      expect(stockCard('Bomboloni', 7), findsOneWidget);
       await app.close();
     }
   });
@@ -208,17 +212,15 @@ void main() {
         stock: {'Bomboloni': 1}, size: tablet);
     await app.openCashier();
     await app.openTab('Bomboloni');
-    expect(find.text('Classic'), findsOneWidget);
-    expect(find.text('Premium'), findsOneWidget);
+    expect(find.text('Bomboloni Classic'), findsOneWidget);
+    expect(find.text('Bomboloni Premium'), findsOneWidget);
     await app.tap(tile('Bomboloni Premium Lotus'));
     expect(app.cart.total, 12000);
     await app.close();
   });
 
-  List<String?> tabsOf(WidgetTester tester) => [
-        for (final tab in tester.widget<TabBar>(find.byType(TabBar)).tabs)
-          (tab as Tab).text,
-      ];
+  List<String> tabsOf(WidgetTester tester) =>
+      tester.widget<CashierTabs>(find.byType(CashierTabs)).labels;
 
   testWidgets('menu lain: tab sendiri, stok per rasa di kotaknya',
       (tester) async {
@@ -241,25 +243,25 @@ void main() {
     expect(
         find.descendant(
             of: tile('Klasik Original'),
-            matching: find.textContaining('Sisa')),
+            matching: find.textContaining('sisa')),
         findsNothing);
     await app.openTab('Saltbread');
-    // Nama jenis sama dengan tabnya, jadi tidak diulang sebagai judul.
-    expect(find.text('Saltbread'), findsOneWidget);
-    expect(find.textContaining('Sisa Saltbread'), findsNothing);
-    expect(inTile('Saltbread Original', 'Sisa 2'), findsOneWidget);
+    // Tab dan judul jenisnya; stoknya tidak ada di bar atas.
+    expect(find.text('Saltbread'), findsNWidgets(2));
+    expect(find.byType(StockCard), findsNWidgets(2));
+    expect(inTile('Saltbread Original', '2 sisa'), findsOneWidget);
 
     await app.tap(tile('Saltbread Original'));
-    expect(inTile('Saltbread Original', 'Sisa 1'), findsOneWidget);
+    expect(inTile('Saltbread Original', '1 sisa'), findsOneWidget);
     await app.tap(tile('Saltbread Original'));
     expect(inTile('Saltbread Original', 'Semua sudah di pesanan'),
         findsOneWidget);
     expect(inkOf(tester, 'Saltbread Original').onTap, isNull);
     expect(tooltipEnabled(tester, 'Tambah Saltbread Original'), isFalse);
     // Rasa lain dan stok induk tidak terpengaruh.
-    expect(inTile('Saltbread Keju', 'Sisa 4'), findsOneWidget);
+    expect(inTile('Saltbread Keju', '4 sisa'), findsOneWidget);
     expect(inkOf(tester, 'Saltbread Keju').onTap, isNotNull);
-    expect(find.text('Sisa Donat 5'), findsOneWidget);
+    expect(stockCard('Donat', 5), findsOneWidget);
     expect(isEnabled(tester, pay(30000)), isTrue);
     await app.close();
   });
@@ -272,7 +274,7 @@ void main() {
     await app.openTab('Bomboloni');
     final shop = app.shop;
     TabController controller() =>
-        tester.widget<TabBar>(find.byType(TabBar)).controller!;
+        tester.widget<CashierTabs>(find.byType(CashierTabs)).controller;
     String? current() => tabsOf(tester)[controller().index];
 
     await app.change(() async {
@@ -307,7 +309,7 @@ void main() {
     // Tanpa satu pun menu: keterangan, lalu pulih lagi.
     await setCategory('Donat Topping', false);
     expect(find.textContaining('Belum ada menu yang dijual'), findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(CashierTabs), findsNothing);
     await setCategory('Saltbread', true);
     expect(tabsOf(tester), ['Saltbread', 'Paket']);
     await app.openTab('Paket');
@@ -386,18 +388,19 @@ void main() {
     await app.tap(tile('Topping Oreo'));
     await app.change(() async {
       final AppTester(:shop) = app;
-      await shop.menu.renameCategory(
+      await shop.menu.updateCategory(
           actor: shop.owner,
           categoryId: shop.products['Donat Topping']!.categoryId!,
-          name: 'Donut');
+          name: 'Donut',
+          shape: FlavorShape.donut);
       await shop.menu.renameSubcategory(
           actor: shop.owner,
           subcategoryId: shop.products['Donat Topping']!.id,
           name: 'Glaze');
     });
     expect(tabsOf(tester), ['Klasik', 'Glaze', 'Bomboloni', 'Paket']);
-    expect(find.text('Sisa Donut 4'), findsOneWidget);
-    expect(inTile('Glaze Oreo', '1x').hitTestable(), findsOneWidget);
+    expect(stockCard('Donut', 4), findsOneWidget);
+    expect(inTile('Glaze Oreo', '1').hitTestable(), findsOneWidget);
     // Ganti nama saja tidak menghalangi pembayaran.
     await app.tap(tile('Glaze Oreo'));
     expect(isEnabled(tester, pay(18000)), isTrue);
@@ -427,7 +430,7 @@ void main() {
     await app.tapText('Perbarui pesanan');
     expect(find.text('Bomboloni Classic Oreo'), findsOneWidget);
     // Satuan dan isi paketnya sama-sama Oreo, yang kini memakai stok ini.
-    expect(find.text('Sisa Bomboloni 7'), findsOneWidget);
+    expect(stockCard('Bomboloni', 7), findsOneWidget);
     // Yang tersisa hanya bisa diperbaiki di paketnya.
     expect(find.text('Perbarui pesanan'), findsNothing);
     expect(find.textContaining('Ganti rasanya'), findsOneWidget);
@@ -436,13 +439,13 @@ void main() {
     await app.tap(find.textContaining('Ketuk untuk ubah rasa'));
     expect(find.text('2 dari 3'), findsOneWidget);
     expect(find.text('Oreo'), findsNothing);
-    expect(isEnabled(tester, 'Simpan perubahan'), isFalse);
-    // Isi paket tidak menyebut harga satuan.
+    expect(isEnabled(tester, 'Pilih 1 lagi'), isFalse);
+    // Isi paket tidak menyebut harga satuan, hanya harga paketnya di judul.
     expect(
         find.descendant(
             of: find.byType(BundlePickerScreen),
             matching: find.textContaining('Rp')),
-        findsNothing);
+        findsOneWidget);
     await app.tap(find.byTooltip('Tambah Topping Keju'));
     await app.tapText('Simpan perubahan');
     expect(isEnabled(tester, pay(34000)), isTrue);
@@ -523,18 +526,18 @@ void main() {
 
     Future<void> add(String name) => app.tap(find.byTooltip('Tambah $name'));
     expect(find.text('0 dari 3'), findsNWidgets(2));
-    expect(isEnabled(tester, save), isFalse);
+    expect(isEnabled(tester, 'Pilih 6 lagi'), isFalse);
     expect(tooltipEnabled(tester, 'Tambah Topping Keju'), isFalse);
     expect(find.text('Habis hari ini'), findsOneWidget);
     await add('Klasik Original');
     await add('Klasik Original');
     await add('Klasik Gula halus');
     // Batas isi paket; sisa Donat dipakai bersama Klasik dan Topping.
-    expect(find.text('3 dari 3'), findsOneWidget);
+    expect(find.text('Lengkap, 3 dari 3'), findsOneWidget);
     expect(find.text('Sisa stok Donat 4'), findsNWidgets(2));
     expect(tooltipEnabled(tester, 'Tambah Klasik Gula halus'), isFalse);
     for (var i = 0; i < 3; i++) {
-      expect(isEnabled(tester, save), isFalse);
+      expect(isEnabled(tester, 'Pilih ${3 - i} lagi'), isFalse);
       await add('Topping Oreo');
     }
     await app.tapText(save);
@@ -552,8 +555,8 @@ void main() {
     final id = app.cart.lines.single.id;
     await app.tap(find.textContaining('Ketuk untuk ubah rasa'));
     expect(find.text('Sisa stok Donat 1'), findsNWidgets(2));
-    await app.tap(find.byTooltip('Kurangi Klasik Original'));
-    expect(isEnabled(tester, 'Simpan perubahan'), isFalse);
+    await app.tap(find.byTooltip('Keluarkan Klasik Original').first);
+    expect(isEnabled(tester, 'Pilih 1 lagi'), isFalse);
     await add('Klasik Gula halus');
     await app.tapText('Simpan perubahan');
     expect(app.cart.lines.single.id, id);
@@ -593,7 +596,7 @@ void main() {
     await app.openCashier();
     await app.openTab('Paket');
     final card = find.ancestor(
-        of: find.text('Paket Mix Donat'), matching: find.byType(ListTile));
+        of: find.text('Paket Mix Donat'), matching: find.byType(BundleCard));
     expect(
         find.descendant(
             of: card, matching: find.text('Semua rasa Donat Klasik habis')),
@@ -621,8 +624,7 @@ void main() {
     expect(isEnabled(tester, pay(16000)), isFalse);
     await app.tap(find.textContaining('Ketuk untuk ubah rasa'));
     expect(find.text('Habis hari ini'), findsOneWidget);
-    expect(tooltipEnabled(tester, 'Kurangi Klasik Original'), isTrue);
-    await app.tap(find.byTooltip('Kurangi Klasik Original'));
+    await app.tap(find.byTooltip('Keluarkan Klasik Original'));
     expect(tooltipEnabled(tester, 'Tambah Klasik Original'), isFalse);
     await app.tap(find.byTooltip('Tambah Klasik Gula halus'));
     await app.tapText('Simpan perubahan');

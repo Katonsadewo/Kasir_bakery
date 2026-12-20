@@ -19,6 +19,7 @@ import 'package:kasir_donat/data/repositories/shift_repository.dart';
 import 'package:kasir_donat/data/repositories/stock_repository.dart';
 import 'package:kasir_donat/data/seed.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/domain/flavor_shape.dart';
 import 'package:kasir_donat/domain/menu.dart';
 import 'package:kasir_donat/domain/report_period.dart';
 
@@ -71,6 +72,9 @@ class KilledAfterDb extends AppDatabase {
           if (from < 2 && last >= 2) await migrateToV2(this);
           if (from < 3 && last >= 3) await migrateToV3(this);
           if (from < 4 && last >= 4) await migrateToV4(this);
+          if (from < 5 && last >= 5) {
+            await migrateToV5(this, today: '2026-12-19');
+          }
           throw StateError('mati');
         },
       );
@@ -81,6 +85,7 @@ void main() {
   late File file;
   final v1Sql = File('test/fixtures/kasir_v1.sql').readAsStringSync();
   final v2Sql = File('test/fixtures/kasir_v2.sql').readAsStringSync();
+  final v5Sql = File('test/fixtures/kasir_v5.sql').readAsStringSync();
   final v4Sql = File('test/fixtures/kasir_v4.sql').readAsStringSync();
   final v3Sql = File('test/fixtures/kasir_v3.sql').readAsStringSync();
   final donat = menuId('stock', 'Donat');
@@ -235,7 +240,7 @@ void main() {
       {'integrity_check': 'ok'}
     ]);
     expect((await select(db, 'PRAGMA foreign_keys')).single.values.single, 1);
-    expect((await select(db, 'PRAGMA user_version')).single.values.single, 5);
+    expect((await select(db, 'PRAGMA user_version')).single.values.single, 6);
   }
 
   test('semua transaksi dan data lain tetap sama, stok pindah ke induknya',
@@ -295,7 +300,13 @@ void main() {
         lastCount);
   });
 
-  for (final (version, sql) in [(1, v1Sql), (2, v2Sql), (3, v3Sql), (4, v4Sql)]) {
+  for (final (version, sql) in [
+    (1, v1Sql),
+    (2, v2Sql),
+    (3, v3Sql),
+    (4, v4Sql),
+    (5, v5Sql),
+  ]) {
     test('skema dari versi $version sama persis dengan instalasi baru',
         () async {
       await create(version, sql);
@@ -318,13 +329,15 @@ void main() {
           expect(await read(migrated), await read(fresh), reason: sql);
         }
       }
-      final items = 'SELECT id, name, is_active, sort_order FROM stock_items '
+      // Di contoh versi 5 kategori Donat sudah berganti nama.
+      final name = version == 5 ? '' : 'name, ';
+      final items = 'SELECT id, ${name}is_active, sort_order FROM stock_items '
           "WHERE id IN ('$donat', '$bomboloni') "
           'ORDER BY sort_order';
       expect(await select(migrated, items), await select(fresh, items));
       for (final sql in [
-        'SELECT id, name, stock_item_id, separate_tabs, is_active, sort_order '
-            'FROM categories ORDER BY rowid',
+        'SELECT id, ${name}stock_item_id, separate_tabs, shape, is_active, '
+            'sort_order FROM categories ORDER BY rowid',
         'SELECT id, category_id, name FROM products ORDER BY rowid',
         'SELECT id, color FROM flavors ORDER BY rowid',
       ]) {
@@ -409,7 +422,7 @@ void main() {
     final killed = KilledDb(NativeDatabase(file));
     await expectLater(killed.customSelect('SELECT 1').get(), throwsA(anything));
     await killed.close();
-    expect(versionOfFile(), 5);
+    expect(versionOfFile(), 6);
 
     final db = await migrate();
     expect(await contents(db), before);
@@ -575,7 +588,7 @@ void main() {
       await expectLater(
           killed.customSelect('SELECT 1').get(), throwsA(anything));
       await killed.close();
-      expect(versionOfFile(), 5);
+      expect(versionOfFile(), 6);
       final db = await migrate();
       expect(await contents(db), before);
       await expectMigrated(db, stock: stockV2);
@@ -594,8 +607,12 @@ void main() {
 
     /// Yang di versi 2 masih berubah, di sini harus utuh.
     Future<List<Object>> otherRows(GeneratedDatabase db) async => [
-          for (final table in ['flavor_marks', 'categories'])
-            await select(db, 'SELECT rowid AS r, * FROM $table ORDER BY rowid'),
+          await select(db, 'SELECT rowid AS r, * FROM flavor_marks ORDER BY rowid'),
+          await select(
+              db,
+              'SELECT rowid AS r, id, name, stock_item_id, separate_tabs, '
+              'is_active, sort_order, created_at, updated_at FROM categories '
+              'ORDER BY rowid'),
           await select(db, stockDayRows),
           await select(db, stockItemRows),
           await select(db,
@@ -724,7 +741,7 @@ void main() {
       await expectLater(
           killed.customSelect('SELECT 1').get(), throwsA(anything));
       await killed.close();
-      expect(versionOfFile(), 5);
+      expect(versionOfFile(), 6);
       final db = await migrate();
       expect(await contents(db), before);
       await expectMigrated(db, stock: stockV3);
@@ -950,7 +967,7 @@ void main() {
       await expectLater(
           killed.customSelect('SELECT 1').get(), throwsA(anything));
       await killed.close();
-      expect(versionOfFile(), 5);
+      expect(versionOfFile(), 6);
       final db = await migrate();
       expect(await contents(db), before);
       await expectMigrated(db, stock: stockV4);
@@ -966,6 +983,93 @@ void main() {
       final db = await migrate();
       expect(await contents(db), before);
       await expectMigrated(db);
+    });
+  });
+
+  group('dari versi 5', () {
+    /// Seluruh isi database, tanpa kolom bentuk yang baru.
+    Future<Map<String, Object>> everything(GeneratedDatabase db) async => {
+          for (final table in await select(
+              db, "SELECT name FROM sqlite_master WHERE type = 'table'"))
+            '${table['name']}': [
+              for (final row in await select(
+                  db, 'SELECT rowid AS r, * FROM ${table['name']} ORDER BY rowid'))
+                {...row}..remove('shape'),
+            ],
+        };
+
+    test('bentuk dari id bawaan, bukan nama; data lain tidak berubah',
+        () async {
+      await create(5, v5Sql);
+      final before = await withRaw(everything, version: 5);
+      expect(before['categories'], hasLength(5));
+      expect(before['stock_days'], isNotEmpty);
+      final db = await migrate();
+      expect(await everything(db), before);
+      expect(await select(db, 'PRAGMA foreign_key_check'), isEmpty);
+      expect((await select(db, 'PRAGMA user_version')).single.values.single, 6);
+
+      final menu = await MenuRepository(db).load();
+      expect(menu.categories.map((c) => (c.category.name, c.shape)), [
+        ('Donut', FlavorShape.donut),
+        ('Bomboloni', FlavorShape.filled),
+        ('Saltbread', FlavorShape.other),
+        ('Cheese Cake', FlavorShape.other),
+        // Menu lain yang kebetulan bernama Donat.
+        ('Donat', FlavorShape.other),
+      ]);
+      final levels = await StockRepository(db).levels('2026-12-20');
+      expect([
+        for (final l in levels.values)
+          if (l.available > 0) (l.name, l.available, l.shape, l.ring().total),
+      ], [
+        ('Donut', 51, FlavorShape.donut, 55),
+        ('Bomboloni', 6, FlavorShape.filled, 6),
+        ('Saltbread Original', 4, FlavorShape.other, 6),
+        ('Donat Kentang', 5, FlavorShape.other, 5),
+      ]);
+
+      // Pesanan yang tersimpan sebelum pembaruan tetap bisa dibayar.
+      await SalesRepository(db, clock: () => wib(20, 12)).checkout(
+          cashier: (await db.select(db.users).get())
+              .firstWhere((u) => u.name == 'Sari'),
+          cart: (await SettingsRepository(db).cartDraft())!,
+          payment: const PaymentInput.qris());
+    });
+
+    test('gagal di tengah tetap versi 5 utuh; mati setelah commit aman',
+        () async {
+      await create(5, v5Sql, changes: ['CREATE TABLE new_categories (x)']);
+      final before = await withRaw(everything, version: 5);
+      final failed = AppDatabase(NativeDatabase(file), clock: migrationTime);
+      await expectLater(
+          failed.customSelect('SELECT 1').get(), throwsA(anything));
+      await failed.close();
+      expect(versionOfFile(), 5);
+      await withRaw(version: 5, (db) async {
+        expect(await everything(db), before);
+        await db.customStatement('DROP TABLE new_categories');
+      });
+      before.remove('new_categories');
+
+      final killed = KilledDb(NativeDatabase(file));
+      await expectLater(
+          killed.customSelect('SELECT 1').get(), throwsA(anything));
+      await killed.close();
+      expect(versionOfFile(), 6);
+      expect(await everything(await migrate()), before);
+    });
+
+    test('mati di antara langkah 5 dan 6: dilanjutkan dari versi 5', () async {
+      final before = await create(4, v4Sql);
+      final killed = KilledAfterDb(NativeDatabase(file), 5);
+      await expectLater(
+          killed.customSelect('SELECT 1').get(), throwsA(anything));
+      await killed.close();
+      expect(versionOfFile(), 5);
+      final db = await migrate();
+      expect(await contents(db), before);
+      expect(versionOfFile(), 6);
     });
   });
 }
