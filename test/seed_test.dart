@@ -30,7 +30,17 @@ void main() {
     final price = {for (final p in products) p.name: p.price};
     expect(price['Paket Mix Bomboloni'], 62000);
     expect(price['Paket Mix Donat'], 40000);
-    expect(price['Donat Klasik'], 6000);
+    expect(products.where((p) => p.kind == 'single').map((p) => p.price),
+        everyElement(isNull));
+    expect({
+      for (final f in await db.select(db.flavors).get())
+        (products.firstWhere((p) => p.id == f.productId).name, f.price),
+    }, {
+      ('Klasik', 6000),
+      ('Topping', 9000),
+      ('Classic', 10000),
+      ('Premium', 12000),
+    });
   });
 
   test('kategori punya stok induk, jenis satuan punya kategori', () async {
@@ -49,10 +59,10 @@ void main() {
       for (final p in products)
         if (p.kind == 'single') p.name: names[p.categoryId],
     }, {
-      'Donat Klasik': 'Donat',
-      'Donat Topping': 'Donat',
-      'Bomboloni Classic': 'Bomboloni',
-      'Bomboloni Premium': 'Bomboloni',
+      'Klasik': 'Donat',
+      'Topping': 'Donat',
+      'Classic': 'Bomboloni',
+      'Premium': 'Bomboloni',
     });
     expect(products.where((p) => p.kind == 'bundle').map((p) => p.categoryId),
         everyElement(isNull));
@@ -61,6 +71,11 @@ void main() {
     final single = db.update(db.products)..where((t) => t.kind.equals('single'));
     await expectLater(
         single.write(const ProductsCompanion(categoryId: Value(null))),
+        throwsA(anything));
+    await expectLater(single.write(const ProductsCompanion(price: Value(1))),
+        throwsA(anything));
+    final bundle = db.update(db.products)..where((t) => t.kind.equals('bundle'));
+    await expectLater(bundle.write(const ProductsCompanion(price: Value(null))),
         throwsA(anything));
   });
 
@@ -126,11 +141,11 @@ void main() {
       'Donat': '5fbf3f7d-0f4c-5ef5-a0a8-5d4df5fa628f',
       'Bomboloni': 'c00e0ee6-a049-5fd1-960c-9491206a0f64',
     });
-    expect(products['Donat Topping'], '2ece91dc-01d2-5d89-ab9d-5a1ce0b5bac3');
+    expect(products['Topping'], '2ece91dc-01d2-5d89-ab9d-5a1ce0b5bac3');
     expect(products['Paket Mix Bomboloni'], 'eaa71d0c-1920-57bd-9601-517536d2e8a2');
     expect(lotus, {
-      products['Donat Topping']: '943ec479-5ec0-54fe-98b3-d50f8054fa52',
-      products['Bomboloni Premium']: '59db2c5f-194d-5d37-8ee7-bcfff25e41d2',
+      products['Topping']: '943ec479-5ec0-54fe-98b3-d50f8054fa52',
+      products['Premium']: '59db2c5f-194d-5d37-8ee7-bcfff25e41d2',
     });
   });
 

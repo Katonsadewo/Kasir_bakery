@@ -127,7 +127,7 @@ void main() {
     expect((await report('2026-12-20')).hasOpenShift, isTrue);
   });
 
-  test('ganti nama dan nonaktif tidak memecah atau menghilangkan baris',
+  test('ganti nama dan nonaktif: tiap baris memakai nama saat dijual',
       () async {
     await shop.shifts.openShift(user: shop.sari, openingCash: 0);
     await shop.produce({'Donat': 6});
@@ -142,7 +142,10 @@ void main() {
 
     final r = await report();
     expect(r.products.map((p) => (p.name, p.qty)), [('Donat Topping', 3)]);
-    expect(r.flavors.map((f) => (f.name, f.qty)), [('Topping Oreo Baru', 3)]);
+    expect(r.flavors.map((f) => (f.name, f.qty)), [
+      ('Topping Oreo', 1),
+      ('Topping Oreo Baru', 2),
+    ]);
     expect(r.stock.map((s) => (s.name, s.level.available, s.counted)),
         [('Donat', 3, null)]);
   });

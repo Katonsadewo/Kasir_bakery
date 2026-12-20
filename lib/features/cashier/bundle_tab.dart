@@ -66,7 +66,7 @@ class _BundleCard extends StatelessWidget {
               Text(bundle.product.name, style: theme.textTheme.titleMedium),
               Text([for (final i in bundle.items) '${i.qty} ${i.name}']
                   .join(' + '), style: theme.textTheme.bodyMedium),
-              Text(formatRupiah(bundle.product.price),
+              Text(formatRupiah(bundle.price),
                   style: theme.textTheme.titleMedium),
             ],
           ),

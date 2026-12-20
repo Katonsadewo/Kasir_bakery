@@ -34,7 +34,10 @@ class TestShop {
   late final settings = SettingsRepository(db);
   late final device = DeviceRepository(db, clock: () => now);
   late final User owner, sari;
+
+  /// Kunci = nama lengkap, misal "Donat Topping" atau "Paket 3 Topping".
   late Map<String, Product> products;
+  late Map<String, SingleWithFlavors> singles;
 
   /// Kunci = nama lengkap, misal "Topping Oreo".
   late Map<String, Flavor> flavors;
@@ -48,31 +51,34 @@ class TestShop {
     return shop;
   }
 
-  /// Membaca ulang [products] dan [flavors] setelah menu diubah.
+  /// Membaca ulang isi menu setelah diubah.
   Future<void> readMenu() async {
-    final rows = await db.select(db.products).get();
-    products = {for (final p in rows) p.name: p};
-    final byId = {for (final p in rows) p.id: p};
+    final all = await menu.load();
+    singles = {for (final s in all.singles) s.fullName: s};
+    products = {
+      for (final s in all.singles) s.fullName: s.product,
+      for (final b in all.bundles) b.product.name: b.product,
+    };
     flavors = {
-      for (final f in await db.select(db.flavors).get())
-        flavorLabel(byId[f.productId]!.name, f.name): f,
+      for (final s in all.singles)
+        for (final f in s.flavors) s.labelOf(f): f,
     };
   }
 
   /// Menu lain tanpa hitungan stok, dengan satu rasa.
   Future<void> addSaltbread() async {
-    final product =
-        await menu.addCategory(actor: owner, name: 'Saltbread', price: 15000);
+    final product = await menu.addCategory(actor: owner, name: 'Saltbread');
     await menu.addFlavor(
         actor: owner,
         subcategoryId: product.id,
         name: 'Original',
+        price: 15000,
         color: defaultFlavorColor);
     await readMenu();
   }
 
-  Product productOf(String flavor) =>
-      products.values.firstWhere((p) => p.id == flavors[flavor]!.productId);
+  SingleWithFlavors singleOf(String flavor) => singles.values
+      .firstWhere((s) => s.product.id == flavors[flavor]!.productId);
 
   /// Produksi atau koreksi per stok induk: Donat, Bomboloni.
   Future<void> produce(Map<String, int> changes) => stock.addProduction(
@@ -97,12 +103,12 @@ class TestShop {
       );
 
   CartLine single(String flavor, int qty, {String? id}) {
-    final product = productOf(flavor);
+    final single = singleOf(flavor);
     return CartLine(
       id: id ?? newId(),
-      productId: product.id,
-      productName: product.name,
-      unitPrice: product.price,
+      productId: single.product.id,
+      productName: single.fullName,
+      unitPrice: flavors[flavor]!.price,
       isBundle: false,
       flavors: [pick(flavor, qty)],
     );
@@ -114,7 +120,7 @@ class TestShop {
       id: id ?? newId(),
       productId: product.id,
       productName: product.name,
-      unitPrice: product.price,
+      unitPrice: product.price!,
       isBundle: true,
       flavors: [for (final e in picks.entries) pick(e.key, e.value)],
     );

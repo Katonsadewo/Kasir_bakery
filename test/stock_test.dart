@@ -157,7 +157,7 @@ void main() {
     await shop.produce({'Donat': 10, 'Bomboloni': 10});
     await shop.sell([shop.single('Topping Oreo', 3)]);
     await (shop.db.update(shop.db.products)
-          ..where((t) => t.name.equals('Donat Topping')))
+          ..where((t) => t.name.equals('Topping')))
         .write(ProductsCompanion(
             categoryId: Value(menuId('category', 'Bomboloni'))));
     expect((await shop.level('Donat')).available, 7);

@@ -308,10 +308,7 @@ void main() {
       final before = app.cart.flavorTotals;
       await app.change(() async {
         final shop = app.shop;
-        await shop.menu.setSubcategoryPrice(
-            actor: shop.owner,
-            subcategoryId: shop.products['Donat Klasik']!.id,
-            price: 7000);
+        await shop.setPrice('Klasik Original', 7000);
         await shop.menu.setBundlePrice(
             actor: shop.owner,
             bundleId: shop.products['Paket 3 Topping']!.id,
@@ -319,11 +316,11 @@ void main() {
       });
       expect(isEnabled(tester, pay(37000)), isFalse);
       if (size == phone) await app.tapText('Cek pesanan dulu');
-      expect(find.textContaining('Harga Donat Klasik berubah'), findsOneWidget);
+      expect(find.textContaining('Harga Klasik Original berubah'), findsOneWidget);
       expect(
           find.textContaining('Harga Paket 3 Topping berubah'), findsOneWidget);
-      await app.tapText('Perbarui harga');
-      expect(find.text('Perbarui harga'), findsNothing);
+      await app.tapText('Perbarui pesanan');
+      expect(find.text('Perbarui pesanan'), findsNothing);
       expect(app.cart.total, 40000);
       expect(app.cart.flavorTotals, before);
       await app.tap(find
@@ -344,19 +341,87 @@ void main() {
     await app.openCashier();
     await app.tap(tile('Klasik Original'));
     await app.tapText(pay(6000));
-    await app.db(() => app.shop.menu.setSubcategoryPrice(
-        actor: app.shop.owner,
-        subcategoryId: app.shop.products['Donat Klasik']!.id,
-        price: 7000));
+    await app.db(() => app.shop.setPrice('Klasik Original', 7000));
     await app.settle();
     await app.tapText('Uang pas');
     await app.tapText('Selesai');
-    expect(find.textContaining('Harga Donat Klasik berubah').hitTestable(),
+    expect(find.textContaining('Harga Klasik Original berubah').hitTestable(),
         findsOneWidget);
     await app.tapText('Kembali ke pesanan');
     expect(find.byType(PaymentScreen), findsNothing);
-    await app.tapText('Perbarui harga');
+    await app.tapText('Perbarui pesanan');
     expect(isEnabled(tester, pay(7000)), isTrue);
+    await app.close();
+  });
+
+  testWidgets('ganti nama saat kasir terbuka: tab dan pesanan tetap',
+      (tester) async {
+    final app =
+        await AppTester.start(tester, stock: {'Donat': 5}, size: tablet);
+    await app.openCashier();
+    await app.openTab('Topping');
+    await app.tap(tile('Topping Oreo'));
+    await app.change(() async {
+      final AppTester(:shop) = app;
+      await shop.menu.renameCategory(
+          actor: shop.owner,
+          categoryId: shop.products['Donat Topping']!.categoryId!,
+          name: 'Donut');
+      await shop.menu.renameSubcategory(
+          actor: shop.owner,
+          subcategoryId: shop.products['Donat Topping']!.id,
+          name: 'Glaze');
+    });
+    expect(tabsOf(tester), ['Klasik', 'Glaze', 'Bomboloni', 'Paket']);
+    expect(find.text('Sisa Donut 4'), findsOneWidget);
+    expect(inTile('Glaze Oreo', '1x').hitTestable(), findsOneWidget);
+    // Ganti nama saja tidak menghalangi pembayaran.
+    await app.tap(tile('Glaze Oreo'));
+    expect(isEnabled(tester, pay(18000)), isTrue);
+    await app.tapText(pay(18000));
+    await app.tapText('Uang pas');
+    await app.tapText('Selesai');
+    expect(find.byType(ReceiptScreen), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('rasa pindah: satuan diperbarui, isi paket diganti sendiri',
+      (tester) async {
+    final app = await AppTester.start(tester,
+        stock: {'Donat': 9, 'Bomboloni': 9},
+        size: const Size(1280, 1400),
+        arrange: (shop) => shop.settings.saveCartDraft(shop.cart([
+              shop.single('Topping Oreo', 1),
+              shop.bundle(
+                  'Paket 3 Topping', {'Topping Oreo': 1, 'Topping Lotus': 2}),
+            ])));
+    await app.openCashier();
+    expect(isEnabled(tester, pay(34000)), isTrue);
+    await app.change(
+        () => app.shop.editFlavor('Topping Oreo', to: 'Bomboloni Classic'));
+    expect(isEnabled(tester, pay(34000)), isFalse);
+    expect(find.textContaining('sudah pindah ke'), findsOneWidget);
+    await app.tapText('Perbarui pesanan');
+    expect(find.text('Bomboloni Classic Oreo'), findsOneWidget);
+    expect(find.text('Sisa Bomboloni 8'), findsOneWidget);
+    // Yang tersisa hanya bisa diperbaiki di paketnya.
+    expect(find.text('Perbarui pesanan'), findsNothing);
+    expect(find.textContaining('Ganti rasanya'), findsOneWidget);
+    expect(isEnabled(tester, pay(34000)), isFalse);
+
+    await app.tap(find.textContaining('Ketuk untuk ubah rasa'));
+    expect(find.text('2 dari 3'), findsOneWidget);
+    expect(find.text('Oreo'), findsNothing);
+    expect(isEnabled(tester, 'Simpan perubahan'), isFalse);
+    // Isi paket tidak menyebut harga satuan.
+    expect(
+        find.descendant(
+            of: find.byType(BundlePickerScreen),
+            matching: find.textContaining('Rp')),
+        findsNothing);
+    await app.tap(find.byTooltip('Tambah Topping Keju'));
+    await app.tapText('Simpan perubahan');
+    expect(isEnabled(tester, pay(34000)), isTrue);
     await app.close();
   });
 

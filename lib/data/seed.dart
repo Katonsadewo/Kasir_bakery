@@ -4,6 +4,9 @@ import '../core/ids.dart';
 import '../core/time.dart';
 import 'app_database.dart';
 
+// "Donat Topping" dan seterusnya di bawah ini adalah kunci untuk menurunkan id
+// tetap, bukan nama yang disimpan.
+
 /// Rasa awal per jenis satuan (sumber: owner).
 const seedFlavors = <String, List<String>>{
   'Donat Klasik': ['Gula halus', 'Susu vanila', 'Susu coklat', 'Original'],
@@ -46,12 +49,13 @@ const seedCategories = <String, List<String>>{
   'Bomboloni': ['Bomboloni Classic', 'Bomboloni Premium'],
 };
 
-/// Harga satuan (rupiah) dalam urutan tampil.
-const seedSingles = <(String, int)>[
-  ('Donat Klasik', 6000),
-  ('Donat Topping', 9000),
-  ('Bomboloni Classic', 10000),
-  ('Bomboloni Premium', 12000),
+/// Sub kategori awal dalam urutan tampil: kunci, nama, dan harga per pcs
+/// (rupiah) semua rasanya.
+const seedSingles = <(String, String, int)>[
+  ('Donat Klasik', 'Klasik', 6000),
+  ('Donat Topping', 'Topping', 9000),
+  ('Bomboloni Classic', 'Classic', 10000),
+  ('Bomboloni Premium', 'Premium', 12000),
 ];
 
 /// Paket harga tetap: nama, harga, isi (nama jenis, qty).
@@ -105,26 +109,26 @@ Future<void> seedInitialData(AppDatabase db) async {
     }
 
     var order = 0;
-    for (final (name, price) in seedSingles) {
-      final id = menuId('single', name);
-      singleIds[name] = id;
+    for (final (key, name, price) in seedSingles) {
+      final id = menuId('single', key);
+      singleIds[key] = id;
       await db.into(db.products).insert(ProductsCompanion.insert(
             id: id,
             kind: 'single',
-            categoryId: Value(categoryIds[name]!),
+            categoryId: Value(categoryIds[key]!),
             name: name,
-            price: price,
             sortOrder: Value(order++),
             createdAt: now,
             updatedAt: now,
           ));
       var f = 0;
-      for (final flavor in seedFlavors[name]!) {
+      for (final flavor in seedFlavors[key]!) {
         await db.into(db.flavors).insert(FlavorsCompanion.insert(
               // Jenisnya ikut, karena "Lotus" ada di dua jenis.
-              id: menuId('flavor', '$name/$flavor'),
+              id: menuId('flavor', '$key/$flavor'),
               productId: id,
               name: flavor,
+              price: price,
               color: seedFlavorColors[flavor]!,
               sortOrder: Value(f++),
               createdAt: now,
@@ -139,7 +143,7 @@ Future<void> seedInitialData(AppDatabase db) async {
             id: id,
             kind: 'bundle',
             name: name,
-            price: price,
+            price: Value(price),
             sortOrder: Value(order++),
             createdAt: now,
             updatedAt: now,

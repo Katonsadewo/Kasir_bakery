@@ -24,25 +24,8 @@ class BundlePickerScreen extends ConsumerStatefulWidget {
 }
 
 class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
-  late BundleSelection _selection;
+  late BundleSelection _selection = widget.bundle.selectionFrom(widget.line);
   bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // Rasa yang sudah tidak dijual dibuang supaya penggantinya bisa dipilih.
-    final onSale = {
-      for (final s in widget.menu.singles)
-        for (final f in s.flavors) f.id,
-    };
-    _selection = BundleSelection(
-      needs: widget.bundle.needs,
-      flavors: [
-        for (final f in widget.line?.flavors ?? const <CartFlavor>[])
-          if (onSale.contains(f.flavorId)) f,
-      ],
-    );
-  }
 
   Future<void> _save() async {
     setState(() => _busy = true);
@@ -58,17 +41,18 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
     }
   }
 
-  Widget _flavorRow(Product product, Flavor flavor, Availability stock) {
-    final name = flavorLabel(product.name, flavor.name);
+  Widget _flavorRow(SingleWithFlavors single, Flavor flavor, Availability stock) {
+    final productId = single.product.id;
+    final name = single.labelOf(flavor);
     final qty = _selection.qtyOf(flavor.id);
     final soldOut = stock.isSoldOut(flavor.id);
-    final outOfStock = qty == 0 && _selection.leftOf(product.id, stock) == 0;
+    final outOfStock = qty == 0 && _selection.leftOf(productId, stock) == 0;
     final canAdd = !_busy &&
         _selection.canAdd(
-            flavorId: flavor.id, productId: product.id, stock: stock);
+            flavorId: flavor.id, productId: productId, stock: stock);
     void add() => setState(() => _selection = _selection.add(
           flavorId: flavor.id,
-          productId: product.id,
+          productId: productId,
           name: name,
           stock: stock,
         ));
@@ -111,7 +95,7 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final stock = ref.watch(availabilityProvider(widget.line?.id));
-    final price = formatRupiah(widget.bundle.product.price);
+    final price = formatRupiah(widget.bundle.price);
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.bundle.product.name)),
@@ -161,7 +145,7 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
               for (final single in widget.menu.singles
                   .where((s) => s.product.id == item.productId))
                 for (final flavor in single.flavors)
-                  _flavorRow(single.product, flavor, stock),
+                  _flavorRow(single, flavor, stock),
             ],
           ],
         ),

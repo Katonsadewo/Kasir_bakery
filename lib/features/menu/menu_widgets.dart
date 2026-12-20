@@ -74,6 +74,31 @@ class MenuAction extends StatelessWidget {
       );
 }
 
+/// Aksi owner yang jarang dipakai, di balik titik tiga. Aksi null tampil mati.
+class MenuMoreButton extends StatelessWidget {
+  const MenuMoreButton(
+      {super.key, required this.target, required this.actions});
+
+  /// Dibacakan pembaca layar, misal "kategori Donat".
+  final String target;
+  final Map<String, VoidCallback?> actions;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+        tooltip: 'Atur $target',
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          for (final MapEntry(key: label, value: action) in actions.entries)
+            PopupMenuItem(
+                value: action, enabled: action != null, child: Text(label)),
+        ],
+      );
+}
+
+/// Nama paket yang terpengaruh, atau jumlahnya saja bila banyak.
+String bundleNames(List<String> names) =>
+    names.length > 3 ? '${names.length} paket' : names.join(', ');
+
 void openMenuForm(BuildContext context, Widget form) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => form));
 

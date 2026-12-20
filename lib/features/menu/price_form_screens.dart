@@ -9,29 +9,33 @@ import '../../data/providers.dart';
 import 'menu_form.dart';
 import 'menu_widgets.dart';
 
-/// Terisi harga lama dan terpilih semua, supaya angka baru langsung
-/// menggantikannya.
-TextEditingController _priceInput(Product product) {
-  final text = formatThousands(product.price);
+/// Terisi [price] dan terpilih semua, supaya angka baru langsung
+/// menggantikannya. Kosong bila null.
+TextEditingController priceInput(int? price) {
+  final text = price == null ? '' : formatThousands(price);
   return TextEditingController.fromValue(TextEditingValue(
     text: text,
     selection: TextSelection(baseOffset: 0, extentOffset: text.length),
   ));
 }
 
-/// Mengubah harga per pcs satu sub kategori.
-class SubcategoryPriceScreen extends StatefulWidget {
-  const SubcategoryPriceScreen({super.key, required this.product});
+/// Mengisi satu harga untuk semua rasa di [single], yang sudah punya rasa.
+class AllPricesScreen extends StatefulWidget {
+  const AllPricesScreen({super.key, required this.single});
 
-  final Product product;
+  final SingleWithFlavors single;
 
   @override
-  State<SubcategoryPriceScreen> createState() => _SubcategoryPriceScreenState();
+  State<AllPricesScreen> createState() => _AllPricesScreenState();
 }
 
-class _SubcategoryPriceScreenState extends State<SubcategoryPriceScreen> {
-  late final _input = _priceInput(widget.product);
-  late int? _price = widget.product.price;
+class _AllPricesScreenState extends State<AllPricesScreen> {
+  /// Semua harga sekarang, termasuk rasa yang berhenti dijual.
+  late final _current = {for (final f in widget.single.flavors) f.price}
+      .toList()
+    ..sort();
+  late int? _price = _current.length == 1 ? _current.single : null;
+  late final _input = priceInput(_price);
 
   @override
   void dispose() {
@@ -40,25 +44,33 @@ class _SubcategoryPriceScreenState extends State<SubcategoryPriceScreen> {
   }
 
   Future<void> _save(MenuRepository menu, User actor) async {
-    final Product(:id, :name) = widget.product;
-    await menu.setSubcategoryPrice(
-        actor: actor, subcategoryId: id, price: _price!);
-    if (mounted) {
-      closeMenuForm(context,
-          'Harga $name ${formatRupiah(_price!)}. Harga paket tidak berubah.');
-    }
+    final changed = await menu.setAllFlavorPrices(
+        actor: actor,
+        subcategoryId: widget.single.product.id,
+        price: _price!);
+    if (!mounted) return;
+    final price = formatRupiah(_price!);
+    closeMenuForm(
+        context,
+        changed == 0
+            ? 'Semua rasa memang sudah $price.'
+            : 'Harga $changed rasa menjadi $price. Harga paket tidak berubah.');
   }
 
   @override
   Widget build(BuildContext context) {
-    final product = widget.product;
+    final single = widget.single;
+    final ranged = _current.length > 1;
     return MenuForm(
-      title: 'Ubah harga',
+      title: 'Semua harga',
       missing: missingPrice(_price),
       onSave: _save,
       children: [
-        Text(product.name, style: Theme.of(context).textTheme.titleLarge),
-        Text('Harga sekarang ${formatRupiah(product.price)} / pcs'),
+        Text(single.fullName, style: Theme.of(context).textTheme.titleLarge),
+        Text(ranged
+            ? 'Harga sekarang ${formatRupiah(_current.first)} sampai '
+                '${formatRupiah(_current.last)}'
+            : 'Harga sekarang ${formatRupiah(_current.single)}'),
         const SizedBox(height: 16),
         MoneyField(
           label: 'Harga baru per pcs',
@@ -66,8 +78,12 @@ class _SubcategoryPriceScreenState extends State<SubcategoryPriceScreen> {
           onChanged: (price) => setState(() => _price = price),
         ),
         const SizedBox(height: 16),
-        const InfoCard('Harga paket tidak ikut berubah. Kalau perlu, ubah '
-            'sendiri di tab Paket.'),
+        InfoCard([
+          'Berlaku untuk semua ${single.flavors.length} rasa, termasuk yang '
+              'berhenti dijual.',
+          if (ranged) 'Harga yang sekarang berbeda-beda akan diganti semua.',
+          'Harga paket tidak ikut berubah; ubah sendiri di tab Paket.',
+        ].join(' ')),
       ],
     );
   }
@@ -84,8 +100,8 @@ class BundlePriceScreen extends ConsumerStatefulWidget {
 }
 
 class _BundlePriceScreenState extends ConsumerState<BundlePriceScreen> {
-  late final _input = _priceInput(widget.bundle.product);
-  late int? _price = widget.bundle.product.price;
+  late final _input = priceInput(widget.bundle.price);
+  late int? _price = widget.bundle.price;
 
   @override
   void dispose() {
@@ -114,9 +130,7 @@ class _BundlePriceScreenState extends ConsumerState<BundlePriceScreen> {
         Text(bundle.product.name, style: text.titleLarge),
         Text(bundleContents(bundle)),
         const SizedBox(height: 4),
-        Text('Harga sekarang ${formatRupiah(bundle.product.price)}'),
-        Text('Total beli satuan ${formatRupiah(bundle.singlesTotal)}',
-            style: text.titleMedium),
+        Text('Harga sekarang ${formatRupiah(bundle.price)}'),
         const SizedBox(height: 16),
         MoneyField(
           label: 'Harga paket baru',
@@ -126,7 +140,7 @@ class _BundlePriceScreenState extends ConsumerState<BundlePriceScreen> {
           onChanged: (price) => setState(() => _price = price),
         ),
         const SizedBox(height: 16),
-        if (missing == null) BundleDealLabel(bundle.priceCheck(_price)),
+        BundleDealLabel(bundle.priceCheck(_price), showDeal: missing == null),
       ],
     );
   }
@@ -136,15 +150,29 @@ class _BundlePriceScreenState extends ConsumerState<BundlePriceScreen> {
 String bundleContents(BundleWithItems bundle) =>
     [for (final i in bundle.items) '${i.qty} ${i.name}'].join(' + ');
 
-/// Harga paket dibanding beli satuan; berupa peringatan bila lebih mahal.
+/// Harga beli satuan dan selisihnya; berupa peringatan bila paketnya lebih
+/// mahal.
 class BundleDealLabel extends StatelessWidget {
-  const BundleDealLabel(this.check, {super.key});
+  const BundleDealLabel(this.check, {super.key, this.showDeal = true});
 
   final BundlePriceCheck check;
 
+  /// Salah selama harga yang diketik belum bisa dibandingkan.
+  final bool showDeal;
+
   @override
-  Widget build(BuildContext context) => check.isWarning
-      ? MenuWarning('${check.label} dari beli satuan',
-          icon: Icons.warning_amber)
-      : Text(check.label);
+  Widget build(BuildContext context) {
+    final label = showDeal ? check.label : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(check.singlesLabel),
+        if (label != null)
+          check.isWarning
+              ? MenuWarning(label, icon: Icons.warning_amber)
+              : Text(label),
+      ],
+    );
+  }
 }

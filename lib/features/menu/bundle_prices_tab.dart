@@ -19,7 +19,8 @@ class BundlePricesTab extends StatelessWidget {
     return MenuList(
       children: [
         if (pricier > 0) ...[
-          InfoCard('$pricier paket lebih mahal daripada beli satuan.',
+          InfoCard('$pricier paket lebih mahal daripada beli satuan dengan rasa '
+              'termurah.',
               title: 'Periksa harga paket'),
           const SizedBox(height: 8),
         ],
@@ -27,10 +28,10 @@ class BundlePricesTab extends StatelessWidget {
           BundlePriceCard(
             bundle: bundle,
             notForSale: [
-              for (final single in menu.categories.expand((c) => c.singles))
+              for (final single in menu.singles)
                 if (bundle.needs.containsKey(single.product.id) &&
                     !single.onSale)
-                  single.product.name,
+                  single.fullName,
             ],
             canEdit: canEdit,
           ),
@@ -66,7 +67,7 @@ class BundlePriceCard extends StatelessWidget {
           children: [
             Text(product.name, style: text.titleMedium),
             Text(bundleContents(bundle)),
-            Text(formatRupiah(product.price), style: text.titleMedium),
+            Text(formatRupiah(bundle.price), style: text.titleMedium),
             BundleDealLabel(bundle.priceCheck()),
             if (!bundle.onSale)
               MenuWarning(notForSale.isEmpty

@@ -36,7 +36,7 @@ void main() {
 
   CartNotifier notifier() => container.read(cartProvider.notifier);
   Future<Cart> cart() => container.read(cartProvider.future);
-  Product topping() => shop.products['Donat Topping']!;
+  SingleWithFlavors topping() => shop.singles['Donat Topping']!;
   Flavor flavor(String name) => shop.flavors[name]!;
   Future<void> add(String name, [int qty = 1]) =>
       notifier().addSingle(topping(), flavor(name), qty: qty);
@@ -49,7 +49,7 @@ void main() {
           );
 
   BundleSelection oreos(int qty) => BundleSelection(
-      needs: {topping().id: 3}, flavors: [shop.pick('Topping Oreo', qty)]);
+      needs: {topping().product.id: 3}, flavors: [shop.pick('Topping Oreo', qty)]);
 
   test('ketukan beruntun tidak hilang dan tidak melewati stok', () async {
     final results = await Future.wait([
@@ -65,7 +65,7 @@ void main() {
     }
     await shop.produce({'Bomboloni': -5});
     await expectLater(
-        notifier().addSingle(shop.products['Bomboloni Classic']!,
+        notifier().addSingle(shop.singles['Bomboloni Classic']!,
             flavor('Bomboloni Classic Vanila')),
         throwsApp('Stok Bomboloni habis'));
   });
@@ -101,7 +101,7 @@ void main() {
     await notifier().saveBundle(
       paket,
       BundleSelection(needs: {
-        topping().id: 3
+        topping().product.id: 3
       }, flavors: [
         shop.pick('Topping Oreo', 1),
         shop.pick('Topping Keju', 2),
@@ -134,7 +134,7 @@ void main() {
     await watchAvailability();
     await notifier().saveBundle(paket, oreos(3));
     await notifier().addSingle(
-        shop.products['Donat Klasik']!, flavor('Klasik Original'),
+        shop.singles['Donat Klasik']!, flavor('Klasik Original'),
         qty: 2);
     final donat = menuId('stock', 'Donat');
     final lineId = (await cart()).lines.first.id;
@@ -146,7 +146,7 @@ void main() {
     await notifier().saveBundle(
         paket,
         BundleSelection(
-            needs: {topping().id: 3}, flavors: [shop.pick('Topping Keju', 3)]),
+            needs: {topping().product.id: 3}, flavors: [shop.pick('Topping Keju', 3)]),
         lineId: lineId);
     expect((await cart()).pieces, 5);
     await expectLater(
@@ -352,7 +352,7 @@ void main() {
       shop.products['Donat Topping']!.id: 3,
     });
     await (shop.db.update(shop.db.products)
-          ..where((t) => t.name.equals('Bomboloni Premium')))
+          ..where((t) => t.name.equals('Premium')))
         .write(const ProductsCompanion(isActive: Value(false)));
     await pumpEventQueue();
     expect(container.read(menuProvider).value!.bundles, hasLength(8));
@@ -397,7 +397,7 @@ void main() {
 
     await settle();
     String? block() => app.read(availabilityProvider(null))!.flavorBlock(
-        productId: topping().id, flavorId: flavor('Topping Oreo').id);
+        productId: topping().product.id, flavorId: flavor('Topping Oreo').id);
     expect(block(), 'Habis hari ini');
 
     shop.now += 1000;

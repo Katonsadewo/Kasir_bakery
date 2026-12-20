@@ -25,17 +25,18 @@ class CartNotifier extends AsyncNotifier<Cart> {
       Cart(id: newId());
 
   /// Menambah satuan; digabung dengan baris rasa yang sama.
-  Future<void> addSingle(Product product, Flavor flavor, {int qty = 1}) {
+  Future<void> addSingle(SingleWithFlavors single, Flavor flavor,
+      {int qty = 1}) {
     return _change((cart) {
       if (qty <= 0) throw const AppException('Jumlah harus lebih dari 0.');
       final current = cart.singleLineOf(flavor.id)?.qty ?? 0;
-      return _withSingle(cart, product, flavor, current + qty);
+      return _withSingle(cart, single, flavor, current + qty);
     });
   }
 
   /// Menyetel jumlah satuan satu rasa. 0 menghapusnya.
-  Future<void> setSingleQty(Product product, Flavor flavor, int qty) =>
-      _change((cart) => _withSingle(cart, product, flavor, qty));
+  Future<void> setSingleQty(SingleWithFlavors single, Flavor flavor, int qty) =>
+      _change((cart) => _withSingle(cart, single, flavor, qty));
 
   /// Menambah atau mengurangi jumlah baris satuan sebesar [delta].
   Future<void> changeLineQty(String lineId, int delta) => _change((cart) {
@@ -61,7 +62,7 @@ class CartNotifier extends AsyncNotifier<Cart> {
         id: lineId ?? newId(),
         productId: bundle.id,
         productName: bundle.name,
-        unitPrice: bundle.price,
+        unitPrice: bundle.price!,
         isBundle: true,
         flavors: selection.flavors,
       ));
@@ -73,9 +74,10 @@ class CartNotifier extends AsyncNotifier<Cart> {
 
   Future<void> setNote(String note) => _change((cart) => cart.withNote(note));
 
-  /// Memperbarui nama dan harga semua baris ke menu sekarang; pilihan dan
-  /// jumlahnya tetap. Barang yang tidak dijual lagi harus dihapus sendiri.
-  Future<void> updatePrices() async {
+  /// Memperbarui nama, harga, dan sub kategori semua baris ke menu sekarang;
+  /// pilihan dan jumlahnya tetap. Barang yang tidak dijual lagi harus dihapus
+  /// sendiri, dan isi paket yang rasanya pindah harus diganti sendiri.
+  Future<void> updateToMenu() async {
     final menu = (await ref.read(menuRepositoryProvider).load()).catalog;
     await _change(menu.updated);
   }
@@ -132,21 +134,22 @@ class CartNotifier extends AsyncNotifier<Cart> {
         .checkAdded(current, next);
   }
 
-  Cart _withSingle(Cart cart, Product product, Flavor flavor, int qty) {
+  Cart _withSingle(
+      Cart cart, SingleWithFlavors single, Flavor flavor, int qty) {
     final line = cart.singleLineOf(flavor.id);
     if (line != null) return cart.setQty(line.id, qty);
     if (qty <= 0) return cart;
     return cart.put(CartLine(
       id: newId(),
-      productId: product.id,
-      productName: product.name,
-      unitPrice: product.price,
+      productId: single.product.id,
+      productName: single.fullName,
+      unitPrice: flavor.price,
       isBundle: false,
       flavors: [
         CartFlavor(
           flavorId: flavor.id,
-          productId: product.id,
-          name: flavorLabel(product.name, flavor.name),
+          productId: single.product.id,
+          name: single.labelOf(flavor),
           qty: qty,
         ),
       ],
@@ -181,7 +184,7 @@ final availabilityProvider =
 });
 
 /// Pesan siap tampil tentang isi keranjang: melebihi stok induk, ditandai
-/// habis, harga lama, atau berhenti dijual. Aturannya sama dengan checkout,
+/// habis, harga lama, pindah sub kategori, atau berhenti dijual. Aturannya sama dengan checkout,
 /// jadi pembayaran pasti ditolak selama daftar ini berisi.
 final cartProblemsProvider = Provider.autoDispose<List<String>>((ref) {
   final stock = ref.watch(availabilityProvider(null));
@@ -191,9 +194,10 @@ final cartProblemsProvider = Provider.autoDispose<List<String>>((ref) {
   return cartProblems(cart, menu, stock);
 });
 
-/// Ada harga lama di keranjang; tawarkan [CartNotifier.updatePrices].
-final cartHasOldPriceProvider = Provider.autoDispose<bool>((ref) {
+/// Ada harga lama atau rasa pindahan di keranjang; tawarkan
+/// [CartNotifier.updateToMenu].
+final cartOutdatedProvider = Provider.autoDispose<bool>((ref) {
   final menu = ref.watch(fullMenuProvider).valueOrNull?.catalog;
   final cart = ref.watch(cartProvider).valueOrNull;
-  return menu != null && cart != null && menu.hasOldPrice(cart);
+  return menu != null && cart != null && menu.isOutdated(cart);
 });

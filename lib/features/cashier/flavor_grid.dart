@@ -8,7 +8,6 @@ import '../../core/format.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
-import '../../domain/cart.dart';
 import '../menu/flavor_image.dart';
 import 'cart_actions.dart';
 import 'qty_dialog.dart';
@@ -48,7 +47,7 @@ class FlavorGrid extends StatelessWidget {
               ),
               itemCount: single.flavors.length,
               itemBuilder: (_, i) => FlavorTile(
-                  product: single.product, flavor: single.flavors[i]),
+                  single: single, flavor: single.flavors[i]),
             ),
           ),
         ],
@@ -61,12 +60,12 @@ const _imageSize = 36.0;
 
 /// Kotak satu rasa: ketuk = +1, tekan lama = ketik jumlah atau tandai habis.
 class FlavorTile extends ConsumerWidget {
-  const FlavorTile({super.key, required this.product, required this.flavor});
+  const FlavorTile({super.key, required this.single, required this.flavor});
 
-  final Product product;
+  final SingleWithFlavors single;
   final Flavor flavor;
 
-  String get _name => flavorLabel(product.name, flavor.name);
+  String get _name => single.labelOf(flavor);
 
   static String _markLabel(bool soldOut) =>
       soldOut ? 'Tandai habis hari ini' : 'Tersedia lagi';
@@ -111,21 +110,22 @@ class FlavorTile extends ConsumerWidget {
         context,
         ref
             .read(cartProvider.notifier)
-            .setSingleQty(product, flavor, typed));
+            .setSingleQty(single, flavor, typed));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stock = ref.watch(availabilityProvider(null));
     if (stock == null) return const SizedBox.shrink();
+    final productId = single.product.id;
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final qty =
         ref.watch(cartProvider).valueOrNull?.singleLineOf(flavor.id)?.qty ?? 0;
     final soldOut = stock.isSoldOut(flavor.id);
     final block =
-        stock.flavorBlock(productId: product.id, flavorId: flavor.id);
-    final maxQty = qty + (soldOut ? 0 : stock.leftFor(product.id));
+        stock.flavorBlock(productId: productId, flavorId: flavor.id);
+    final maxQty = qty + (soldOut ? 0 : stock.leftFor(productId));
     void confirmMark() => _confirmMark(context, ref, !soldOut);
 
     return MergeSemantics(
@@ -143,7 +143,7 @@ class FlavorTile extends ConsumerWidget {
           child: InkWell(
             onTap: block == null
                 ? () => showErrors(context,
-                    ref.read(cartProvider.notifier).addSingle(product, flavor))
+                    ref.read(cartProvider.notifier).addSingle(single, flavor))
                 : null,
             onLongPress: maxQty > 0
                 ? () => _typeQty(context, ref,
@@ -170,7 +170,7 @@ class FlavorTile extends ConsumerWidget {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerRight,
-                                  child: Text(formatRupiah(product.price)),
+                                  child: Text(formatRupiah(flavor.price)),
                                 ),
                               ),
                             ],

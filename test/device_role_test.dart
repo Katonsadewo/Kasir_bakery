@@ -90,7 +90,7 @@ void main() {
     final flavor = shop.flavors['Topping Oreo']!;
     final adding = container
         .read(cartProvider.notifier)
-        .addSingle(shop.productOf('Topping Oreo'), flavor);
+        .addSingle(shop.singleOf('Topping Oreo'), flavor);
     await expectLater(
         container.read(deviceRepositoryProvider).changeRole(
             actor: shop.owner,

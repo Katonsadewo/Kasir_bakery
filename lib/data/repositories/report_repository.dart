@@ -340,14 +340,15 @@ class ReportRepository {
     return result.values.toList();
   }
 
-  /// Dikelompokkan per id; namanya diambil dari salinan transaksi terakhir,
-  /// jadi ganti nama di tengah periode tidak memecah baris.
+  /// Per id dan nama saat dijual: yang berganti nama tetap terpisah, supaya
+  /// laporan lama tidak memakai nama baru.
   Future<List<ProductReport>> _products(List<Receipt> completed) async {
-    final result = <String, ProductReport>{};
+    final result = <String, Map<String, ProductReport>>{};
     for (final line in completed.expand((s) => s.items)) {
       final item = line.item;
-      final previous = result[item.productId];
-      result[item.productId] = ProductReport(
+      final names = result[item.productId] ??= {};
+      final previous = names[item.productName];
+      names[item.productName] = ProductReport(
         productId: item.productId,
         name: item.productName,
         isBundle: line.isBundle,
@@ -357,23 +358,23 @@ class ReportRepository {
     }
     final menu = (await MenuRepository(_db).load()).catalog;
     return [
-      for (final id in menu.products.keys)
-        if (result[id] case final report?) report,
+      for (final id in menu.products.keys) ...?result[id]?.values,
     ];
   }
 
+  /// Dikelompokkan seperti [_products].
   Future<List<FlavorReport>> _flavors(List<Receipt> completed) async {
-    final names = <String, String>{};
-    final counts = <String, int>{};
+    final counts = <String, Map<String, int>>{};
     for (final flavor
         in completed.expand((s) => s.items).expand((i) => i.flavors)) {
-      names[flavor.flavorId] = flavor.flavorName;
-      counts[flavor.flavorId] = (counts[flavor.flavorId] ?? 0) + flavor.qty;
+      final names = counts[flavor.flavorId] ??= {};
+      names[flavor.flavorName] = (names[flavor.flavorName] ?? 0) + flavor.qty;
     }
     return [
       for (final (:flavorId, name: _) in await _stock.flavorNames())
-        if (counts[flavorId] case final qty?)
-          FlavorReport(flavorId: flavorId, name: names[flavorId]!, qty: qty),
+        for (final MapEntry(key: name, value: qty)
+            in counts[flavorId]?.entries ?? const <MapEntry<String, int>>[])
+          FlavorReport(flavorId: flavorId, name: name, qty: qty),
     ];
   }
 

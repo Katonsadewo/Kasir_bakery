@@ -62,9 +62,11 @@ class Products extends Table {
   TextColumn get categoryId =>
       text().nullable().references(Categories, #id)();
 
-  /// Nama lengkap, misal "Donat Topping".
+  /// Sub kategori: nama pendek, misal "Topping"; lihat subcategoryFullName.
   TextColumn get name => text()();
-  IntColumn get price => integer()();
+
+  /// Wajib untuk bundle, null untuk single karena harganya per rasa.
+  IntColumn get price => integer().nullable()();
   TextColumn get photoPath => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
@@ -75,8 +77,10 @@ class Products extends Table {
   Set<Column> get primaryKey => {id};
 
   @override
-  List<String> get customConstraints =>
-      ["CHECK ((kind = 'single') = (category_id IS NOT NULL))"];
+  List<String> get customConstraints => [
+        "CHECK ((kind = 'single') = (category_id IS NOT NULL))",
+        "CHECK ((kind = 'bundle') = (price IS NOT NULL))",
+      ];
 }
 
 @TableIndex(name: 'idx_flavors_product_active', columns: {#productId, #isActive})
@@ -84,6 +88,7 @@ class Flavors extends Table {
   TextColumn get id => text()();
   TextColumn get productId => text().references(Products, #id)();
   TextColumn get name => text()();
+  IntColumn get price => integer()(); // per pcs
   IntColumn get color => integer()(); // ARGB
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();

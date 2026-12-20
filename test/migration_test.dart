@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/ids.dart';
@@ -51,14 +51,17 @@ class KilledDb extends AppDatabase {
       );
 }
 
-/// Aplikasi mati di antara langkah 1 -> 2 dan 2 -> 3.
-class KilledAfterV2Db extends AppDatabase {
-  KilledAfterV2Db(super.e);
+/// Aplikasi mati di antara dua langkah, tepat setelah versi [last].
+class KilledAfterDb extends AppDatabase {
+  KilledAfterDb(super.e, this.last);
+
+  final int last;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onUpgrade: (m, from, to) async {
-          await migrateToV2(this);
+          if (from < 2 && last >= 2) await migrateToV2(this);
+          if (from < 3 && last >= 3) await migrateToV3(this);
           throw StateError('mati');
         },
       );
@@ -69,6 +72,7 @@ void main() {
   late File file;
   final v1Sql = File('test/fixtures/kasir_v1.sql').readAsStringSync();
   final v2Sql = File('test/fixtures/kasir_v2.sql').readAsStringSync();
+  final v3Sql = File('test/fixtures/kasir_v3.sql').readAsStringSync();
   final donat = menuId('stock', 'Donat');
   final bomboloni = menuId('stock', 'Bomboloni');
 
@@ -106,13 +110,43 @@ void main() {
           ('app_settings', '*'),
           (
             'products',
-            'id, kind, name, price, photo_path, is_active, sort_order, '
-                'created_at, updated_at'
+            'id, kind, photo_path, is_active, sort_order, created_at, '
+                'updated_at'
           ),
+          ("(SELECT rowid, * FROM products WHERE kind = 'bundle')",
+              'id, name, price'),
         ])
           table: await select(
               db, 'SELECT rowid AS r, $columns FROM $table ORDER BY rowid'),
       };
+
+  /// Nama lengkap sub kategori, dan harga satuan tiap rasa, di versi mana pun.
+  Future<(Map<Object?, Object?>, Map<Object?, Object?>)> namesAndPrices(
+      GeneratedDatabase db) async {
+    if (db is AppDatabase) {
+      final menu = await MenuRepository(db).load();
+      return (
+        {for (final s in menu.singles) s.product.id: s.fullName},
+        {
+          for (final s in menu.singles)
+            for (final f in s.flavors) f.id: f.price,
+        },
+      );
+    }
+    return (
+      {
+        for (final row in await select(
+            db, "SELECT id, name FROM products WHERE kind = 'single'"))
+          row['id']: row['name'],
+      },
+      {
+        for (final row in await select(db,
+            'SELECT f.id, p.price FROM flavors f '
+            'JOIN products p ON p.id = f.product_id'))
+          row['id']: row['price'],
+      },
+    );
+  }
 
   /// Membuat berkas versi lama dan mengembalikan isinya.
   Future<Map<String, Object>> create(int version, String sql,
@@ -183,7 +217,7 @@ void main() {
       {'integrity_check': 'ok'}
     ]);
     expect((await select(db, 'PRAGMA foreign_keys')).single.values.single, 1);
-    expect((await select(db, 'PRAGMA user_version')).single.values.single, 3);
+    expect((await select(db, 'PRAGMA user_version')).single.values.single, 4);
   }
 
   test('semua transaksi dan data lain tetap sama, stok pindah ke induknya',
@@ -193,9 +227,14 @@ void main() {
     expect((before['sales']! as List).map((s) => (s as Map)['status']).toSet(),
         {'completed', 'voided'});
     expect(versionOfFile(), 1);
+    final (names, prices) = await withRaw(namesAndPrices);
 
     final db = await migrate();
     expect(await contents(db), before);
+    final (newNames, newPrices) = await namesAndPrices(db);
+    expect(newNames, names);
+    expect(newPrices, prices);
+    expect(prices, hasLength(21));
     await expectMigrated(db);
 
     // Salinan stok induk di setiap baris transaksi.
@@ -238,10 +277,10 @@ void main() {
         lastCount);
   });
 
-  for (final version in [1, 2]) {
+  for (final (version, sql) in [(1, v1Sql), (2, v2Sql), (3, v3Sql)]) {
     test('skema dari versi $version sama persis dengan instalasi baru',
         () async {
-      await create(version, version == 1 ? v1Sql : v2Sql);
+      await create(version, sql);
       final migrated = await migrate();
       final fresh = AppDatabase(NativeDatabase.memory());
       addTearDown(fresh.close);
@@ -267,7 +306,7 @@ void main() {
       for (final sql in [
         'SELECT id, name, stock_item_id, separate_tabs, is_active, sort_order '
             'FROM categories ORDER BY rowid',
-        'SELECT id, category_id FROM products ORDER BY rowid',
+        'SELECT id, category_id, name FROM products ORDER BY rowid',
         'SELECT id, color FROM flavors ORDER BY rowid',
       ]) {
         // Versi 2 contoh berisi menu tambahan di urutan terakhir.
@@ -298,9 +337,9 @@ void main() {
         if (p.kind == 'single') p.name: p.categoryId,
     }, {
       'Spesial': menuId('category', 'Donat'),
-      'Donat Topping': menuId('category', 'Donat'),
-      'Bomboloni Classic': menuId('category', 'Bomboloni'),
-      'Bomboloni Premium': menuId('category', 'Bomboloni'),
+      'Topping': menuId('category', 'Donat'),
+      'Classic': menuId('category', 'Bomboloni'),
+      'Premium': menuId('category', 'Bomboloni'),
     });
     // Warnanya dicocokkan lewat nama.
     for (final f in await db.select(db.flavors).get()) {
@@ -351,7 +390,7 @@ void main() {
     final killed = KilledDb(NativeDatabase(file));
     await expectLater(killed.customSelect('SELECT 1').get(), throwsA(anything));
     await killed.close();
-    expect(versionOfFile(), 3);
+    expect(versionOfFile(), 4);
 
     final db = await migrate();
     expect(await contents(db), before);
@@ -405,7 +444,7 @@ void main() {
 
   test('mati di antara langkah 2 dan 3: dilanjutkan dari versi 2', () async {
     final before = await createV1();
-    final killed = KilledAfterV2Db(NativeDatabase(file));
+    final killed = KilledAfterDb(NativeDatabase(file), 2);
     await expectLater(killed.customSelect('SELECT 1').get(), throwsA(anything));
     await killed.close();
     expect(versionOfFile(), 2);
@@ -440,11 +479,15 @@ void main() {
     test('menu, transaksi, stok, dan tanda habis tetap sama', () async {
       final before = await create(2, v2Sql);
       final othersBefore = await withRaw(otherRows, version: 2);
+      final (names, prices) = await withRaw(namesAndPrices, version: 2);
       final db = await migrate();
       expect(before['sales'], hasLength(5));
       expect(before['products'], hasLength(4 + 12 + 2));
       expect(await contents(db), before);
       expect(await otherRows(db), othersBefore);
+      final (newNames, newPrices) = await namesAndPrices(db);
+      expect(newNames, names);
+      expect(newPrices, prices);
       await expectMigrated(db, stock: stockV2);
 
       final menu = await MenuRepository(db).load();
@@ -513,10 +556,167 @@ void main() {
       await expectLater(
           killed.customSelect('SELECT 1').get(), throwsA(anything));
       await killed.close();
-      expect(versionOfFile(), 3);
+      expect(versionOfFile(), 4);
       final db = await migrate();
       expect(await contents(db), before);
       await expectMigrated(db, stock: stockV2);
+    });
+  });
+
+  group('dari versi 3', () {
+    const tables = [
+      'stock_days',
+      'stock_items',
+      'flavor_marks',
+      'categories',
+      'sale_item_flavors',
+    ];
+    const stockV3 = [
+      ('2026-12-18', 'Donat', 60, null),
+      ('2026-12-18', 'Bomboloni', 20, null),
+      ('2026-12-18', 'Donat', 0, 43),
+      ('2026-12-18', 'Bomboloni', 0, 15),
+      ('2026-12-19', 'Donat', 12, null),
+      ('2026-12-19', 'Bomboloni', 6, null),
+    ];
+
+    /// Yang di versi 2 masih berubah, di sini harus utuh.
+    Future<List<Object>> otherRows(GeneratedDatabase db) async => [
+          for (final table in tables)
+            await select(db, 'SELECT rowid AS r, * FROM $table ORDER BY rowid'),
+          await select(db, 'SELECT id, color FROM flavors ORDER BY rowid'),
+        ];
+
+    test('harga pindah ke rasa, nama menjadi pendek, sisanya tetap sama',
+        () async {
+      final before = await create(3, v3Sql);
+      final othersBefore = await withRaw(otherRows, version: 3);
+      final (names, prices) = await withRaw(namesAndPrices, version: 3);
+      final db = await migrate();
+      expect(before['sales'], hasLength(4));
+      expect(await contents(db), before);
+      expect(await otherRows(db), othersBefore);
+      await expectMigrated(db, stock: stockV3);
+      final (newNames, newPrices) = await namesAndPrices(db);
+      expect(newNames, names);
+      expect(newPrices, prices);
+
+      final menu = await MenuRepository(db).load();
+      expect({
+        for (final c in menu.categories)
+          c.category.name: {
+            for (final s in c.singles)
+              s.name: {for (final f in s.flavors) f.price},
+          },
+      }, {
+        'Donat': {
+          'Klasik': {6000},
+          'Topping': {9500},
+          'Isi': {8000},
+        },
+        'Bomboloni': {
+          'Classic': {10000},
+          'Premium': {12000},
+          'Mini': {5000},
+        },
+        'Saltbread': {
+          'Saltbread': {15000},
+          'Manis': {17000},
+        },
+        'Cheese Cake': {
+          'Cheese Cake': {35000},
+        },
+      });
+      expect(menu.singles.map((s) => s.product.price), everyElement(isNull));
+      // Premium, Meses mint, dan Cheese Cake berhenti dijual di berkas ini.
+      expect(menu.forSale.tabs.map((t) => t.label),
+          ['Klasik', 'Topping', 'Isi', 'Bomboloni', 'Saltbread']);
+      expect(menu.forSale.singles[1].flavors, hasLength(10));
+      expect(await StockRepository(db).soldOut('2026-12-19'), hasLength(1));
+    });
+
+    test('laporan sama dan draf lama bisa dibayar', () async {
+      await create(3, v3Sql);
+      final db = await migrate();
+      final now = wib(19, 12);
+      final users = {for (final u in await db.select(db.users).get()) u.name: u};
+      final day = await ReportRepository(db, clock: () => now)
+          .daily(actor: users['Katon']!, businessDate: '2026-12-18');
+      expect((day.total, day.saleCount, day.voidedTotal), (190500, 2, 61000));
+      expect(day.stock.map((s) => (s.name, s.level.available, s.difference)),
+          [('Donat', 45, -2), ('Bomboloni', 15, 0)]);
+      expect(day.products.map((p) => (p.name, p.qty, p.total)), [
+        ('Donat Klasik', 1, 6000),
+        ('Donat Topping', 3, 27500),
+        ('Donat Isi', 2, 16000),
+        ('Bomboloni Mini', 2, 10000),
+        ('Saltbread', 1, 15000),
+        ('Saltbread Manis', 1, 17000),
+        ('Paket Mix Donat', 1, 40000),
+        ('Paket Topping + Bomboloni Premium', 1, 59000),
+      ]);
+
+      final draft = (await SettingsRepository(db).cartDraft())!;
+      expect((draft.total, draft.note), (2 * 9500 + 17000 + 26000, 'Kak Ayu'));
+      final sales = SalesRepository(db, clock: () => now);
+      final id = await sales.checkout(
+          cashier: users['Sari']!,
+          cart: draft,
+          payment: const PaymentInput.qris());
+      final receipt = await sales.receiptOf(id, viewer: users['Sari']!);
+      expect(receipt.items.map((i) => i.item.productName),
+          ['Donat Topping', 'Saltbread Manis', 'Paket 3 Topping']);
+      expect(receipt.items.expand((i) => i.flavors).map((f) => f.flavorName), [
+        'Topping Oreo',
+        'Saltbread Manis Gula aren',
+        'Topping Matcha',
+        'Topping Keju',
+      ]);
+      final stock = await StockRepository(db).levels('2026-12-19');
+      expect(stock[donat]!.available, 12 - 2 - 5);
+    });
+
+    test('gagal di tengah tetap versi 3 utuh; mati setelah commit aman',
+        () async {
+      // Nama sementara yang dipakai langkah terakhir.
+      final before =
+          await create(3, v3Sql, changes: ['CREATE TABLE new_products (x)']);
+      final failed = AppDatabase(NativeDatabase(file));
+      await expectLater(
+          failed.customSelect('SELECT 1').get(), throwsA(anything));
+      await failed.close();
+      expect(versionOfFile(), 3);
+      await withRaw(version: 3, (db) async {
+        expect(await contents(db), before);
+        expect(
+            [
+              for (final c in await select(db, 'PRAGMA table_info(flavors)'))
+                c['name'],
+            ],
+            isNot(contains('price')));
+        await db.customStatement('DROP TABLE new_products');
+      });
+
+      final killed = KilledDb(NativeDatabase(file));
+      await expectLater(
+          killed.customSelect('SELECT 1').get(), throwsA(anything));
+      await killed.close();
+      expect(versionOfFile(), 4);
+      final db = await migrate();
+      expect(await contents(db), before);
+      await expectMigrated(db, stock: stockV3);
+    });
+
+    test('mati di antara langkah 3 dan 4: dilanjutkan dari versi 3', () async {
+      final before = await createV1();
+      final killed = KilledAfterDb(NativeDatabase(file), 3);
+      await expectLater(
+          killed.customSelect('SELECT 1').get(), throwsA(anything));
+      await killed.close();
+      expect(versionOfFile(), 3);
+      final db = await migrate();
+      expect(await contents(db), before);
+      await expectMigrated(db);
     });
   });
 }

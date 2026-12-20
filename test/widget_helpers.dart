@@ -179,7 +179,7 @@ class AppTester {
 
 /// Kotak satu rasa di grid, misal "Topping Oreo".
 Finder tile(String label) => find.byWidgetPredicate((w) =>
-    w is FlavorTile && flavorLabel(w.product.name, w.flavor.name) == label);
+    w is FlavorTile && w.single.labelOf(w.flavor) == label);
 
 Finder inTile(String label, String text) =>
     find.descendant(of: tile(label), matching: find.text(text));
@@ -202,3 +202,21 @@ bool tooltipEnabled(WidgetTester tester, String tooltip) =>
     null;
 
 String pay(int amount) => 'Bayar ${formatRupiah(amount)}';
+
+extension ShopMenu on TestShop {
+  /// Mengubah harga satu rasa, misal "Klasik Original".
+  Future<void> setPrice(String flavor, int price) =>
+      editFlavor(flavor, price: price);
+
+  /// Mengubah rasa; yang tidak diisi tetap. [to]: nama lengkap sub kategori.
+  Future<void> editFlavor(String flavor, {int? price, String? to}) {
+    final old = flavors[flavor]!;
+    return menu.updateFlavor(
+        actor: owner,
+        flavorId: old.id,
+        subcategoryId: to == null ? old.productId : products[to]!.id,
+        name: old.name,
+        price: price ?? old.price,
+        color: old.color);
+  }
+}

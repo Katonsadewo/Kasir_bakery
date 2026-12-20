@@ -86,7 +86,8 @@ void main() {
       final picks = <String, int>{};
       for (final (single, qty) in items) {
         final names = [
-          for (final f in seedFlavors[single]!) flavorLabel(single, f),
+          for (final f in shop.singles[single]!.flavors)
+            shop.singles[single]!.labelOf(f),
         ];
         for (var i = 0; i < qty; i++) {
           final flavor = names[i % names.length];
@@ -246,13 +247,14 @@ void main() {
 
     final line = shop.single('Topping Oreo', 1);
     final topping =
-        db.update(db.products)..where((t) => t.name.equals('Donat Topping'));
-    await topping.write(const ProductsCompanion(price: Value(9500)));
+        db.update(db.products)..where((t) => t.name.equals('Topping'));
+    final oreo = db.update(db.flavors)..where((t) => t.name.equals('Oreo'));
+    await oreo.write(const FlavorsCompanion(price: Value(9500)));
     await expectLater(shop.sell([line]), throwsApp('berubah'));
 
     // Jenis nonaktif juga tidak boleh lolos lewat paket.
-    await topping.write(const ProductsCompanion(
-        price: Value(9000), isActive: Value(false)));
+    await oreo.write(const FlavorsCompanion(price: Value(9000)));
+    await topping.write(const ProductsCompanion(isActive: Value(false)));
     await expectLater(shop.sell([line]), throwsApp('tidak dijual'));
     await expectLater(
         shop.sell([
@@ -281,8 +283,9 @@ void main() {
     final id = await shop.sell([stale]);
 
     await db.update(db.products).write(
-        const ProductsCompanion(name: Value('Baru'), price: Value(1)));
-    await db.update(db.flavors).write(const FlavorsCompanion(name: Value('Baru')));
+        const ProductsCompanion(name: Value('Baru')));
+    await db.update(db.flavors).write(
+        const FlavorsCompanion(name: Value('Baru'), price: Value(1)));
     final item = (await shop.sales.receiptOf(id, viewer: shop.sari)).items.single;
     expect(item.item.productName, 'Donat Topping');
     expect(item.item.unitPrice, 9000);

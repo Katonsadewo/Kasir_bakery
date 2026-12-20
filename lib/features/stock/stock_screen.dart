@@ -9,7 +9,6 @@ import '../../core/widgets/centered_body.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/info_card.dart';
 import '../../data/providers.dart';
-import '../../domain/cart.dart';
 
 enum _Mode { production, correction }
 
@@ -215,7 +214,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                 'tersedia lagi.'),
             for (final single in menu.singles) ...[
               const SizedBox(height: 16),
-              Text(single.product.name, style: text.titleMedium),
+              Text(single.fullName, style: text.titleMedium),
               for (final flavor in single.flavors)
                 _FlavorRow(
                   key: ValueKey(flavor.id),
@@ -223,7 +222,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
                   soldOut: soldOut.contains(flavor.id),
                   onChanged: (value) => _mark(
                       flavor.id,
-                      flavorLabel(single.product.name, flavor.name),
+                      single.labelOf(flavor),
                       value),
                 ),
             ],

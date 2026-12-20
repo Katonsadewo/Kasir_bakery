@@ -3,19 +3,6 @@ import 'dart:convert';
 
 import 'availability.dart';
 
-/// "Donat Topping" -> "Topping"; nama lain tidak berubah.
-String shortProductName(String name) =>
-    name.startsWith('Donat ') ? name.substring('Donat '.length) : name;
-
-/// Nama lengkap rasa, misal "Topping Oreo", karena nama rasa bisa kembar.
-/// Bila nama rasanya sudah diawali nama jenisnya, tidak digandakan.
-String flavorLabel(String productName, String flavorName) {
-  final short = shortProductName(productName);
-  return '$flavorName '.toLowerCase().startsWith('${short.toLowerCase()} ')
-      ? flavorName
-      : '$short $flavorName';
-}
-
 class CartFlavor {
   const CartFlavor({
     required this.flavorId,
@@ -37,10 +24,10 @@ class CartFlavor {
 
   final String flavorId;
 
-  /// Jenis satuan pemilik rasa ini (misal id "Donat Topping").
+  /// Sub kategori rasa ini saat dimasukkan ke keranjang.
   final String productId;
 
-  /// Lihat [flavorLabel].
+  /// Lihat [flavorLabel] di menu.dart.
   final String name;
   final int qty;
 

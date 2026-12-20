@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
-import '../../domain/cart.dart';
 import 'add_menu_screen.dart';
 import 'flavor_form_screen.dart';
 import 'flavor_image.dart';
 import 'menu_widgets.dart';
 import 'price_form_screens.dart';
+import 'rename_screen.dart';
 
 /// Kategori, sub kategori, dan rasanya.
 class SinglesMenuTab extends StatelessWidget {
@@ -53,10 +53,9 @@ String _bundleEffect(FullMenu menu, Iterable<SingleWithFlavors> singles) {
           singles.any((s) => bundle.needs.containsKey(s.product.id)))
         bundle.product.name,
   ];
-  if (names.isEmpty) return '';
-  return names.length > 3
-      ? ' ${names.length} paket yang memakainya juga tidak tampil.'
-      : ' Paket yang ikut tidak tampil: ${names.join(', ')}.';
+  return names.isEmpty
+      ? ''
+      : ' ${bundleNames(names)} yang memakainya juga tidak tampil.';
 }
 
 class _CategoryCard extends ConsumerWidget {
@@ -94,8 +93,21 @@ class _CategoryCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(category.name,
-                style: Theme.of(context).textTheme.headlineSmall),
+            _Header(
+              title: category.name,
+              style: Theme.of(context).textTheme.headlineSmall,
+              more: canEdit
+                  ? MenuMoreButton(
+                      target: 'kategori ${category.name}',
+                      actions: {
+                        'Ubah nama': () => openMenuForm(
+                            context, RenameScreen(category: item)),
+                        _sellingLabel(category.isActive): () =>
+                            _setActive(context, ref, !category.isActive),
+                      },
+                    )
+                  : null,
+            ),
             Text(category.stockItemId == null
                 ? 'Tanpa hitungan stok'
                 : 'Memakai stok ${category.name}'),
@@ -103,27 +115,22 @@ class _CategoryCard extends ConsumerWidget {
               const MenuWarning(
                   'Berhenti dijual. Semua isinya ikut tidak dijual.'),
             if (canEdit)
-              Wrap(
-                children: [
-                  MenuAction(
-                    'Tambah sub kategori',
-                    target: 'di ${category.name}',
-                    icon: Icons.add,
-                    onPressed: () => openMenuForm(
-                        context, AddMenuScreen(category: category)),
-                  ),
-                  _SellingAction(
-                    target: category.name,
-                    active: category.isActive,
-                    onChanged: (active) => _setActive(context, ref, active),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: MenuAction(
+                  'Tambah sub kategori',
+                  target: 'di ${category.name}',
+                  icon: Icons.add,
+                  onPressed: () => openMenuForm(
+                      context, AddMenuScreen(category: category)),
+                ),
               ),
             for (final single in item.singles) ...[
               const Divider(height: 24),
               SubcategorySection(
                 key: ValueKey(single.product.id),
                 menu: menu,
+                category: item,
                 single: single,
                 canEdit: canEdit,
               ),
@@ -135,36 +142,37 @@ class _CategoryCard extends ConsumerWidget {
   }
 }
 
-class _SellingAction extends StatelessWidget {
-  const _SellingAction({
-    required this.target,
-    required this.active,
-    required this.onChanged,
-  });
+String _sellingLabel(bool active) => active ? 'Berhenti jual' : 'Jual lagi';
 
-  final String target;
-  final bool active;
-  final ValueChanged<bool> onChanged;
+/// Judul dengan tombol titik tiga di ujung kanan.
+class _Header extends StatelessWidget {
+  const _Header({required this.title, required this.style, this.more});
+
+  final String title;
+  final TextStyle? style;
+  final Widget? more;
 
   @override
-  Widget build(BuildContext context) => MenuAction(
-        active ? 'Berhenti jual' : 'Jual lagi',
-        target: target,
-        icon: active ? Icons.block : Icons.replay,
-        onPressed: () => onChanged(!active),
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: Text(title, style: style)),
+          if (more case final more?) more,
+        ],
       );
 }
 
-/// Satu sub kategori dengan harga dan rasanya.
+/// Satu sub kategori dengan rasanya.
 class SubcategorySection extends ConsumerWidget {
   const SubcategorySection({
     super.key,
     required this.menu,
+    required this.category,
     required this.single,
     required this.canEdit,
   });
 
   final FullMenu menu;
+  final CategoryMenu category;
   final SingleWithFlavors single;
   final bool canEdit;
 
@@ -184,7 +192,7 @@ class SubcategorySection extends ConsumerWidget {
   }
 
   void _setActive(BuildContext context, WidgetRef ref, bool active) {
-    final Product(:id, :name) = single.product;
+    final name = single.fullName;
     changeSelling(
       context,
       ref,
@@ -193,13 +201,13 @@ class SubcategorySection extends ConsumerWidget {
       effect: '$name dan semua rasanya tidak tampil di kasir.'
           '${_bundleEffect(menu, [single])}',
       setActive: (menu, actor) => menu.setSubcategoryActive(
-          actor: actor, subcategoryId: id, active: active),
+          actor: actor, subcategoryId: single.product.id, active: active),
     );
   }
 
   void _setFlavorActive(
       BuildContext context, WidgetRef ref, Flavor flavor, bool active) {
-    final name = flavorLabel(single.product.name, flavor.name);
+    final name = single.labelOf(flavor);
     final isLast =
         single.flavors.every((f) => f.id == flavor.id || !f.isActive);
     changeSelling(
@@ -210,7 +218,7 @@ class SubcategorySection extends ConsumerWidget {
       effect: [
         '$name tidak tampil di kasir sampai dijual lagi.',
         if (isLast)
-          ' Ini rasa terakhir, jadi ${single.product.name} juga tidak tampil.'
+          ' Ini rasa terakhir, jadi ${single.fullName} juga tidak tampil.'
               '${_bundleEffect(menu, [single])}',
         ' Kalau hanya habis hari ini, pakai tanda Habis di Stok hari ini.',
       ].join(),
@@ -221,45 +229,41 @@ class SubcategorySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
     final product = single.product;
     final hidden = _hiddenReason;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 12,
-          children: [
-            Text(single.name, style: text.titleLarge),
-            Text('${formatRupiah(product.price)} / pcs',
-                style: text.titleMedium),
-          ],
+        _Header(
+          title: single.name,
+          style: Theme.of(context).textTheme.titleLarge,
+          more: canEdit
+              ? MenuMoreButton(
+                  target: 'sub kategori ${single.fullName}',
+                  actions: {
+                    'Semua harga': single.flavors.isEmpty
+                        ? null
+                        : () => openMenuForm(
+                            context, AllPricesScreen(single: single)),
+                    'Ubah nama': () => openMenuForm(context,
+                        RenameScreen(category: category, single: single)),
+                    _sellingLabel(product.isActive): () =>
+                        _setActive(context, ref, !product.isActive),
+                  },
+                )
+              : null,
         ),
         if (hidden != null) MenuWarning(hidden),
         if (canEdit)
-          Wrap(
-            children: [
-              MenuAction(
-                'Ubah harga',
-                target: product.name,
-                icon: Icons.edit_outlined,
-                onPressed: () => openMenuForm(
-                    context, SubcategoryPriceScreen(product: product)),
-              ),
-              MenuAction(
-                'Tambah rasa',
-                target: product.name,
-                icon: Icons.add,
-                onPressed: () => openMenuForm(
-                    context, FlavorFormScreen(subcategory: product)),
-              ),
-              _SellingAction(
-                target: product.name,
-                active: product.isActive,
-                onChanged: (active) => _setActive(context, ref, active),
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: MenuAction(
+              'Tambah rasa',
+              target: single.fullName,
+              icon: Icons.add,
+              onPressed: () => openMenuForm(
+                  context, FlavorFormScreen(subcategoryId: product.id)),
+            ),
           ),
         const SizedBox(height: 4),
         LayoutBuilder(builder: (context, constraints) {
@@ -272,13 +276,13 @@ class SubcategorySection extends ConsumerWidget {
                   key: ValueKey(flavor.id),
                   width: constraints.maxWidth / columns,
                   child: _FlavorRow(
-                    label: flavorLabel(product.name, flavor.name),
+                    label: single.labelOf(flavor),
                     flavor: flavor,
                     onEdit: canEdit
                         ? () => openMenuForm(
                             context,
                             FlavorFormScreen(
-                                subcategory: product, flavor: flavor))
+                                subcategoryId: product.id, flavor: flavor))
                         : null,
                     onSelling: canEdit
                         ? (active) =>
@@ -321,20 +325,22 @@ class _FlavorRow extends StatelessWidget {
         child: FlavorImage(color: flavor.color),
       ),
       title: Text(flavor.name),
-      subtitle: flavor.isActive ? null : const MenuWarning('Berhenti dijual'),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(formatRupiah(flavor.price)),
+          if (!flavor.isActive) const MenuWarning('Berhenti dijual'),
+        ],
+      ),
       trailing: onEdit == null || onSelling == null
           ? null
-          : PopupMenuButton<VoidCallback>(
-              tooltip: 'Atur $label',
-              onSelected: (action) => action(),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                    value: onEdit, child: const Text('Ubah nama dan warna')),
-                PopupMenuItem(
-                  value: () => onSelling(!flavor.isActive),
-                  child: Text(flavor.isActive ? 'Berhenti jual' : 'Jual lagi'),
-                ),
-              ],
+          : MenuMoreButton(
+              target: label,
+              actions: {
+                'Ubah rasa': onEdit,
+                _sellingLabel(flavor.isActive): () =>
+                    onSelling(!flavor.isActive),
+              },
             ),
     );
   }

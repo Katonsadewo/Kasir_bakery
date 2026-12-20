@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/navigation.dart';
 import '../../core/widgets/info_card.dart';
-import '../../core/widgets/money_field.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
 import 'flavor_form_screen.dart';
@@ -21,7 +20,6 @@ class AddMenuScreen extends StatefulWidget {
 
 class _AddMenuScreenState extends State<AddMenuScreen> {
   final _name = TextEditingController();
-  int? _price;
 
   @override
   void dispose() {
@@ -32,16 +30,12 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
   Future<void> _save(MenuRepository menu, User actor) async {
     final category = widget.category;
     final product = category == null
-        ? await menu.addCategory(
-            actor: actor, name: _name.text, price: _price!)
+        ? await menu.addCategory(actor: actor, name: _name.text)
         : await menu.addSubcategory(
-            actor: actor,
-            categoryId: category.id,
-            name: _name.text,
-            price: _price!);
+            actor: actor, categoryId: category.id, name: _name.text);
     if (mounted) {
       replaceIfCurrent(
-          context, FlavorFormScreen(subcategory: product, isFirst: true));
+          context, FlavorFormScreen(subcategoryId: product.id, isFirst: true));
     }
   }
 
@@ -50,9 +44,7 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
     final category = widget.category;
     return MenuForm(
       title: category == null ? 'Tambah menu lain' : 'Tambah sub kategori',
-      missing: _name.text.trim().isEmpty
-          ? 'Isi namanya dulu.'
-          : missingPrice(_price),
+      missing: cleanName(_name.text).isEmpty ? 'Isi namanya dulu.' : null,
       onSave: _save,
       children: [
         InfoCard(category?.stockItemId == null
@@ -65,15 +57,8 @@ class _AddMenuScreenState extends State<AddMenuScreen> {
         MenuNameField(
           controller: _name,
           label: category == null ? 'Nama menu' : 'Nama sub kategori',
-          helperText: 'Periksa ejaannya. Nama ini tidak bisa diubah setelah '
-              'disimpan.',
+          helperText: 'Setelah ini isi rasa dan harganya.',
           onChanged: () => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        MoneyField(
-          label: 'Harga per pcs',
-          autofocus: false,
-          onChanged: (price) => setState(() => _price = price),
         ),
       ],
     );

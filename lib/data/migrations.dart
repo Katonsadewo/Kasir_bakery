@@ -2,9 +2,36 @@ import 'package:drift/drift.dart';
 
 import '../core/ids.dart';
 import '../core/time.dart';
-import '../domain/menu.dart';
 import 'app_database.dart';
-import 'seed.dart';
+
+/// Rasa awal saat versi 3 dibuat: kunci id, nama, warna. Sengaja tidak diambil
+/// dari seed.dart, yang boleh berubah.
+const _v3Colors = <(String, String, int)>[
+  ('Donat Klasik/Gula halus', 'Gula halus', 0xFFF7F2E8),
+  ('Donat Klasik/Susu vanila', 'Susu vanila', 0xFFF3DDB3),
+  ('Donat Klasik/Susu coklat', 'Susu coklat', 0xFFC68642),
+  ('Donat Klasik/Original', 'Original', 0xFFF3DDB3),
+  ('Donat Topping/Meses coklat', 'Meses coklat', 0xFF4A2C1D),
+  ('Donat Topping/Meses rainbow', 'Meses rainbow', 0xFFF29BB2),
+  ('Donat Topping/Meses mint', 'Meses mint', 0xFF8FD3B6),
+  ('Donat Topping/Lotus', 'Lotus', 0xFFC68642),
+  ('Donat Topping/Kacang', 'Kacang', 0xFFE8843C),
+  ('Donat Topping/Oreo', 'Oreo', 0xFF2B2B2B),
+  ('Donat Topping/Almond', 'Almond', 0xFFF3DDB3),
+  ('Donat Topping/Keju', 'Keju', 0xFFF2B93B),
+  ('Donat Topping/Chocomaltine', 'Chocomaltine', 0xFF7B4A2E),
+  ('Donat Topping/Pistacio', 'Pistacio', 0xFF8DB255),
+  ('Bomboloni Classic/Vanila', 'Vanila', 0xFFF8E08E),
+  ('Bomboloni Classic/Coklat', 'Coklat', 0xFF7B4A2E),
+  ('Bomboloni Classic/Strawberry', 'Strawberry', 0xFFD64545),
+  ('Bomboloni Premium/Cream cheese', 'Cream cheese', 0xFFF7F2E8),
+  ('Bomboloni Premium/Double choco', 'Double choco', 0xFF4A2C1D),
+  ('Bomboloni Premium/Lotus', 'Lotus', 0xFFC68642),
+  ('Bomboloni Premium/Pistachio kunafa', 'Pistachio kunafa', 0xFF4F7F4B),
+];
+
+/// Warna versi 3 untuk rasa selain rasa awal: Karamel.
+const _v3DefaultColor = 0xFFC68642;
 
 /// Versi 1 -> 2: stok per rasa menjadi stok per induk (Donat, Bomboloni), dan
 /// rasa bisa ditandai habis.
@@ -227,20 +254,18 @@ Future<void> migrateToV3(AppDatabase db) async {
           'is_active, sort_order, created_at, updated_at) '
           'SELECT rowid, id, product_id, name, ?1, is_active, sort_order, '
           'created_at, updated_at FROM flavors',
-      args: [defaultFlavorColor],
+      args: [_v3DefaultColor],
       indexes: const [
         'CREATE INDEX idx_flavors_product_active '
             'ON flavors (product_id, is_active)',
       ],
     );
     // Id rasa versi paling awal acak, jadi namanya ikut dicocokkan.
-    for (final MapEntry(key: single, value: names) in seedFlavors.entries) {
-      for (final name in names) {
-        await db.customStatement(
-            'UPDATE flavors SET color = ?1 '
-            'WHERE id = ?2 OR lower(trim(name)) = lower(?3)',
-            [seedFlavorColors[name], menuId('flavor', '$single/$name'), name]);
-      }
+    for (final (key, name, color) in _v3Colors) {
+      await db.customStatement(
+          'UPDATE flavors SET color = ?1 '
+          'WHERE id = ?2 OR lower(trim(name)) = lower(?3)',
+          [color, menuId('flavor', key), name]);
     }
 
     await _rebuild(
@@ -264,6 +289,67 @@ Future<void> migrateToV3(AppDatabase db) async {
     );
 
     await db.customStatement('PRAGMA user_version = 3');
+  });
+}
+
+/// Versi 3 -> 4: harga satuan pindah dari sub kategori ke rasa, dan sub
+/// kategori memakai nama pendek. SQL tetap; lihat [migrateToV2].
+Future<void> migrateToV4(AppDatabase db) async {
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+
+  await db.transaction(() async {
+    // Sebelum products diubah, karena harganya diambil dari sana.
+    await _rebuild(
+      db,
+      table: 'flavors',
+      columns: '"id" TEXT NOT NULL, '
+          '"product_id" TEXT NOT NULL REFERENCES products (id), '
+          '"name" TEXT NOT NULL, "price" INTEGER NOT NULL, '
+          '"color" INTEGER NOT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_flavors (rowid, id, product_id, name, price, '
+          'color, is_active, sort_order, created_at, updated_at) '
+          'SELECT f.rowid, f.id, f.product_id, f.name, p.price, f.color, '
+          'f.is_active, f.sort_order, f.created_at, f.updated_at '
+          'FROM flavors f LEFT JOIN products p ON p.id = f.product_id',
+      args: const [],
+      indexes: const [
+        'CREATE INDEX idx_flavors_product_active '
+            'ON flavors (product_id, is_active)',
+      ],
+    );
+
+    // "Donat Topping" di kategori "Donat" menjadi "Topping". Nama yang tidak
+    // diawali nama kategorinya tetap.
+    await _rebuild(
+      db,
+      table: 'products',
+      columns: '"id" TEXT NOT NULL, "kind" TEXT NOT NULL, '
+          '"category_id" TEXT NULL REFERENCES categories (id), '
+          '"name" TEXT NOT NULL, "price" INTEGER NULL, '
+          '"photo_path" TEXT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id"), '
+          "CHECK ((kind = 'single') = (category_id IS NOT NULL)), "
+          "CHECK ((kind = 'bundle') = (price IS NOT NULL))",
+      copy: 'INSERT INTO new_products (rowid, id, kind, category_id, name, '
+          'price, photo_path, is_active, sort_order, created_at, updated_at) '
+          'SELECT p.rowid, p.id, p.kind, p.category_id, '
+          'CASE WHEN lower(substr(p.name, 1, length(c.name) + 1)) = '
+          "lower(c.name || ' ') THEN substr(p.name, length(c.name) + 2) "
+          'ELSE p.name END, '
+          "CASE WHEN p.kind = 'bundle' THEN p.price END, "
+          'p.photo_path, p.is_active, p.sort_order, p.created_at, p.updated_at '
+          'FROM products p LEFT JOIN categories c ON c.id = p.category_id',
+      args: const [],
+    );
+
+    await db.customStatement('PRAGMA user_version = 4');
   });
 }
 

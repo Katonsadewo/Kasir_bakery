@@ -169,10 +169,6 @@ void main() {
     expect(quickCashOptions(100000), [100000]);
   });
 
-  test('nama lengkap rasa', () {
-    expect(flavorLabel('Donat Topping', 'Oreo'), 'Topping Oreo');
-    expect(flavorLabel('Bomboloni Classic', 'Vanila'), 'Bomboloni Classic Vanila');
-  });
 
   test('sisa waktu sampai tengah malam WIB', () {
     int utc(int hour, [int minute = 0]) =>
