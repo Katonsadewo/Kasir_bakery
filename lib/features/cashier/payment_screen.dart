@@ -28,6 +28,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   int? _received;
   bool _busy = false;
 
+  /// Alasan transaksi ditolak; tetap tampil sampai dicoba lagi.
+  String? _error;
+
   @override
   void dispose() {
     _cash.dispose();
@@ -42,15 +45,20 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   }
 
   Future<void> _pay(PaymentInput payment) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final saleId = await ref.read(cartProvider.notifier).checkout(payment);
       // Bila terkunci selagi menyimpan, transaksinya ada di riwayat.
       if (mounted) replaceIfCurrent(context, ReceiptScreen(saleId: saleId));
     } catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
-      showMessage(context, messageOf(e));
+      setState(() {
+        _busy = false;
+        _error = messageOf(e);
+      });
     }
   }
 
@@ -89,6 +97,41 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         ),
       ),
     );
+  }
+
+  /// Tepat di atas tombol yang baru ditekan, supaya pasti terlihat.
+  List<Widget> _errorCard() {
+    final error = _error;
+    if (error == null) return const [];
+    final colors = Theme.of(context).colorScheme;
+    return [
+      Card(
+        margin: EdgeInsets.zero,
+        color: colors.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(error,
+                    style: TextStyle(color: colors.onErrorContainer)),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => popIfCurrent(context),
+                style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.onErrorContainer,
+                    minimumSize: const Size.fromHeight(48)),
+                child: const Text('Kembali ke pesanan'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+    ];
   }
 
   List<Widget> _cashForm(TextTheme text) {
@@ -134,6 +177,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     change < 0 ? Theme.of(context).colorScheme.error : null),
       ),
       const SizedBox(height: 16),
+      ..._errorCard(),
       FilledButton(
         onPressed: _busy || received == null || received < widget.total
             ? null
@@ -160,6 +204,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        ..._errorCard(),
         FilledButton(
           onPressed: _busy
               ? null

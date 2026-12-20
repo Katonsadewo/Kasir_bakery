@@ -8,6 +8,7 @@ import '../../domain/availability.dart';
 import '../../domain/report_period.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
+import 'menu_repository.dart';
 import 'sales_repository.dart';
 import 'settings_repository.dart';
 import 'shift_repository.dart';
@@ -234,6 +235,7 @@ class ReportRepository {
             _db.stockDays,
             _db.shifts,
             _db.users,
+            _db.categories,
             _db.products,
             _db.flavors,
             _db.appSettings,
@@ -353,12 +355,10 @@ class ReportRepository {
         total: (previous?.total ?? 0) + item.lineTotal,
       );
     }
-    final menu = await (_db.select(_db.products)
-          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
-        .get();
+    final menu = (await MenuRepository(_db).load()).catalog;
     return [
-      for (final product in menu)
-        if (result[product.id] case final report?) report,
+      for (final id in menu.products.keys)
+        if (result[id] case final report?) report,
     ];
   }
 

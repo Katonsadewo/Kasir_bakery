@@ -1,7 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasir_donat/core/format.dart';
-import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/providers.dart';
 import 'package:kasir_donat/domain/cart.dart';
 import 'package:kasir_donat/features/auth/login_screen.dart';
@@ -9,7 +8,8 @@ import 'package:kasir_donat/features/cashier/bundle_picker_screen.dart';
 import 'package:kasir_donat/features/cashier/cart_panel.dart';
 import 'package:kasir_donat/features/cashier/cashier_screen.dart';
 import 'package:kasir_donat/features/cashier/flavor_grid.dart';
-import 'package:kasir_donat/features/cashier/menu_groups.dart';
+import 'package:kasir_donat/features/cashier/payment_screen.dart';
+import 'package:kasir_donat/features/cashier/receipt_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widget_helpers.dart';
@@ -215,23 +215,149 @@ void main() {
     await app.close();
   });
 
-  test('jenis tak dikenal masuk tab Lainnya', () {
-    SingleWithFlavors single(String name) => SingleWithFlavors(
-        Product(
-          id: name,
-          kind: 'single',
-          name: name,
-          price: 1,
-          isActive: true,
-          sortOrder: 0,
-          createdAt: 0,
-          updatedAt: 0,
-        ),
-        const []);
-    final tabs = singlesTabsOf(
-        [for (final n in ['Donat Klasik', 'Bomboloni Baru', 'Kopi']) single(n)]);
-    expect(tabs.map((t) => '${t.label} ${t.singles.length}'),
-        ['Klasik 1', 'Topping 0', 'Bomboloni 1', 'Lainnya 1']);
+  List<String?> tabsOf(WidgetTester tester) => [
+        for (final tab in tester.widget<TabBar>(find.byType(TabBar)).tabs)
+          (tab as Tab).text,
+      ];
+
+  testWidgets('menu tanpa hitungan stok: tab sendiri, tanpa teks stok',
+      (tester) async {
+    final app = await AppTester.start(tester,
+        size: tablet, arrange: (shop) => shop.addSaltbread());
+    await app.openCashier();
+    expect(tabsOf(tester),
+        ['Klasik', 'Topping', 'Bomboloni', 'Saltbread', 'Paket']);
+    await app.openTab('Saltbread');
+    // Nama jenis sama dengan tabnya, jadi tidak diulang sebagai judul.
+    expect(find.text('Saltbread'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: tile('Saltbread Original'),
+            matching: find.textContaining('tok')),
+        findsNothing);
+    expect(find.textContaining('Sisa Saltbread'), findsNothing);
+    await app.tap(tile('Saltbread Original'));
+    expect(isEnabled(tester, pay(15000)), isTrue);
+    await app.close();
+  });
+
+  testWidgets('tab berubah saat layar terbuka: yang dilihat tetap',
+      (tester) async {
+    final app = await AppTester.start(tester,
+        stock: {'Donat': 5, 'Bomboloni': 5}, size: tablet);
+    await app.openCashier();
+    await app.openTab('Bomboloni');
+    final shop = app.shop;
+    TabController controller() =>
+        tester.widget<TabBar>(find.byType(TabBar)).controller!;
+    String? current() => tabsOf(tester)[controller().index];
+
+    await app.change(() async {
+      await shop.addSaltbread();
+      await shop.menu.setSubcategoryActive(
+          actor: shop.owner,
+          subcategoryId: shop.products['Donat Klasik']!.id,
+          active: false);
+    });
+    expect(tabsOf(tester), ['Topping', 'Bomboloni', 'Saltbread', 'Paket']);
+    expect(current(), 'Bomboloni');
+    expect(tile('Bomboloni Classic Vanila').hitTestable(), findsOneWidget);
+
+    // Tab yang sedang dilihat hilang.
+    Future<void> setCategory(String subcategory, bool active) async {
+      await app.change(() => shop.menu.setCategoryActive(
+          actor: shop.owner,
+          categoryId: shop.products[subcategory]!.categoryId!,
+          active: active));
+    }
+
+    await setCategory('Bomboloni Classic', false);
+    expect(tabsOf(tester), ['Topping', 'Saltbread', 'Paket']);
+    expect(current(), 'Topping');
+    expect(tile('Topping Oreo').hitTestable(), findsOneWidget);
+
+    await app.openTab('Paket');
+    await setCategory('Saltbread', false);
+    expect(current(), 'Paket');
+    expect(find.text('Paket 3 Topping'), findsOneWidget);
+
+    // Tanpa satu pun menu: keterangan, lalu pulih lagi.
+    await setCategory('Donat Topping', false);
+    expect(find.textContaining('Belum ada menu yang dijual'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    await setCategory('Saltbread', true);
+    expect(tabsOf(tester), ['Saltbread', 'Paket']);
+    await app.openTab('Paket');
+    expect(find.text('Belum ada paket yang dijual.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await app.close();
+  });
+
+  testWidgets('harga satuan dan paket berubah: perbarui, lalu bisa dibayar',
+      (tester) async {
+    for (final size in [phone, tablet]) {
+      final app = await AppTester.start(tester,
+          stock: {'Donat': 10},
+          size: size,
+          arrange: (shop) => shop.settings.saveCartDraft(shop.cart([
+                shop.single('Klasik Original', 2),
+                shop.bundle('Paket 3 Topping', {'Topping Oreo': 3}),
+              ])));
+      await app.openCashier();
+      expect(isEnabled(tester, pay(37000)), isTrue);
+      final before = app.cart.flavorTotals;
+      await app.change(() async {
+        final shop = app.shop;
+        await shop.menu.setSubcategoryPrice(
+            actor: shop.owner,
+            subcategoryId: shop.products['Donat Klasik']!.id,
+            price: 7000);
+        await shop.menu.setBundlePrice(
+            actor: shop.owner,
+            bundleId: shop.products['Paket 3 Topping']!.id,
+            price: 26000);
+      });
+      expect(isEnabled(tester, pay(37000)), isFalse);
+      if (size == phone) await app.tapText('Cek pesanan dulu');
+      expect(find.textContaining('Harga Donat Klasik berubah'), findsOneWidget);
+      expect(
+          find.textContaining('Harga Paket 3 Topping berubah'), findsOneWidget);
+      await app.tapText('Perbarui harga');
+      expect(find.text('Perbarui harga'), findsNothing);
+      expect(app.cart.total, 40000);
+      expect(app.cart.flavorTotals, before);
+      await app.tap(find
+          .descendant(
+              of: find.byType(CartPanel), matching: find.text(pay(40000)))
+          .first);
+      await app.tapText('Uang pas');
+      await app.tapText('Selesai');
+      expect(find.byType(ReceiptScreen), findsOneWidget);
+      await app.close();
+    }
+  });
+
+  testWidgets('harga berubah saat pembayaran terbuka: alasan dan jalan kembali',
+      (tester) async {
+    final app =
+        await AppTester.start(tester, stock: {'Donat': 5}, size: tablet);
+    await app.openCashier();
+    await app.tap(tile('Klasik Original'));
+    await app.tapText(pay(6000));
+    await app.db(() => app.shop.menu.setSubcategoryPrice(
+        actor: app.shop.owner,
+        subcategoryId: app.shop.products['Donat Klasik']!.id,
+        price: 7000));
+    await app.settle();
+    await app.tapText('Uang pas');
+    await app.tapText('Selesai');
+    expect(find.textContaining('Harga Donat Klasik berubah').hitTestable(),
+        findsOneWidget);
+    await app.tapText('Kembali ke pesanan');
+    expect(find.byType(PaymentScreen), findsNothing);
+    await app.tapText('Perbarui harga');
+    expect(isEnabled(tester, pay(7000)), isTrue);
+    await app.close();
   });
 
   testWidgets('tablet: menu dan keranjang berdampingan', (tester) async {

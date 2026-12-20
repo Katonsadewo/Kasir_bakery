@@ -6,6 +6,7 @@ import 'package:kasir_donat/core/time.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/settings_repository.dart';
 import 'package:kasir_donat/data/seed.dart';
+import 'package:kasir_donat/domain/menu.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -32,30 +33,44 @@ void main() {
     expect(price['Donat Klasik'], 6000);
   });
 
-  test('jenis satuan punya stok induk, paket tidak', () async {
-    final names = {
+  test('kategori punya stok induk, jenis satuan punya kategori', () async {
+    final stock = {
       for (final i in await db.select(db.stockItems).get()) i.id: i.name,
     };
-    expect(names.values, ['Donat', 'Bomboloni']);
+    final categories = await db.select(db.categories).get();
+    expect(
+        categories.map((c) => (c.name, stock[c.stockItemId], c.separateTabs)), [
+      ('Donat', 'Donat', true),
+      ('Bomboloni', 'Bomboloni', false),
+    ]);
+    final names = {for (final c in categories) c.id: c.name};
     final products = await db.select(db.products).get();
     expect({
       for (final p in products)
-        if (p.kind == 'single') p.name: names[p.stockItemId],
+        if (p.kind == 'single') p.name: names[p.categoryId],
     }, {
       'Donat Klasik': 'Donat',
       'Donat Topping': 'Donat',
       'Bomboloni Classic': 'Bomboloni',
       'Bomboloni Premium': 'Bomboloni',
     });
-    expect(
-        products.where((p) => p.kind == 'bundle').map((p) => p.stockItemId),
+    expect(products.where((p) => p.kind == 'bundle').map((p) => p.categoryId),
         everyElement(isNull));
 
     // Dijaga database juga.
     final single = db.update(db.products)..where((t) => t.kind.equals('single'));
     await expectLater(
-        single.write(const ProductsCompanion(stockItemId: Value(null))),
+        single.write(const ProductsCompanion(categoryId: Value(null))),
         throwsA(anything));
+  });
+
+  test('warna rasa awal ada di palet', () async {
+    final palette = {for (final c in flavorPalette) c.argb};
+    expect(palette, hasLength(flavorPalette.length));
+    expect(palette, contains(defaultFlavorColor));
+    for (final f in await db.select(db.flavors).get()) {
+      expect(palette, contains(f.color), reason: f.name);
+    }
   });
 
   test('isi paket Mix Donat = 3 Klasik + 3 Topping', () async {
@@ -78,6 +93,7 @@ void main() {
 
     Future<List<String>> menuIds(AppDatabase db) async => [
           for (final i in await db.select(db.stockItems).get()) i.id,
+          for (final c in await db.select(db.categories).get()) c.id,
           for (final p in await db.select(db.products).get()) p.id,
           for (final f in await db.select(db.flavors).get()) f.id,
         ];
@@ -86,7 +102,7 @@ void main() {
             (i.bundleId, i.productId, i.qty),
         };
     final ids = await menuIds(db);
-    expect(ids, hasLength(2 + 4 + 12 + 21));
+    expect(ids, hasLength(2 + 2 + 4 + 12 + 21));
     expect(ids.toSet(), hasLength(ids.length));
     expect(await menuIds(other), ids);
     expect(await contents(other), await contents(db));

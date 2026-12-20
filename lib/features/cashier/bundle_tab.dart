@@ -15,6 +15,9 @@ class BundleTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stock = ref.watch(availabilityProvider(null));
     if (stock == null) return const SizedBox.shrink();
+    if (menu.bundles.isEmpty) {
+      return const Center(child: Text('Belum ada paket yang dijual.'));
+    }
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [

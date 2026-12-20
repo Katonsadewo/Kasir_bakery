@@ -68,7 +68,7 @@ class ReportBody extends StatelessWidget {
         ),
       if (report.stock.isNotEmpty)
         _Section(
-          title: 'Stok Donat dan Bomboloni',
+          title: 'Stok',
           note: 'Selisih = sisa dihitung dikurangi sisa menurut aplikasi.',
           children: [for (final s in report.stock) _StockRow(stock: s)],
         ),

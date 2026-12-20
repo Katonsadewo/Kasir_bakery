@@ -6,9 +6,11 @@ import '../../core/app_exception.dart';
 import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../../domain/cart.dart';
+import '../../domain/menu.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
 import 'device_repository.dart';
+import 'menu_repository.dart';
 import 'settings_repository.dart';
 import 'stock_repository.dart';
 
@@ -192,9 +194,11 @@ class SalesRepository {
         throw const AppException('Buka shift dulu sebelum menjual.');
       }
 
-      final lines = await _verifiedLines(cart);
+      final menu = (await MenuRepository(_db).load()).catalog;
       final stock = await _stock.availability(date);
-      final problems = stock.problemsOf(Cart(id: cart.id, lines: lines));
+      // Nama terbaru; harganya pasti sama karena sudah diperiksa.
+      final lines = menu.updated(cart).lines;
+      final problems = cartProblems(cart, menu, stock);
       if (problems.isNotEmpty) throw AppException(problems.join('\n'));
 
       final total = cart.total;
@@ -238,7 +242,7 @@ class SalesRepository {
                 saleItemId: itemId,
                 flavorId: f.flavorId,
                 flavorName: f.name,
-                stockItemId: stock.stockItemOf[f.productId]!,
+                stockItemId: Value(stock.stockItemOf[f.productId]),
                 qty: f.qty,
               ));
         }
@@ -364,77 +368,6 @@ class SalesRepository {
       summary: summary,
       items: items[summary.sale.id] ?? const [],
     );
-  }
-
-  /// Memeriksa harga dan isi tiap baris, lalu mengembalikannya dengan nama
-  /// terbaru dari database untuk disalin ke transaksi.
-  Future<List<CartLine>> _verifiedLines(Cart cart) async {
-    final products = {
-      for (final p in await _db.select(_db.products).get()) p.id: p,
-    };
-    final flavors = {
-      for (final f in await _db.select(_db.flavors).get()) f.id: f,
-    };
-    final bundleItems = await _db.select(_db.bundleItems).get();
-
-    final verified = <CartLine>[];
-    for (final line in cart.lines) {
-      final product = products[line.productId];
-      if (product == null || !product.isActive) {
-        throw AppException(
-            '${line.title} sudah tidak dijual. Hapus dari pesanan.');
-      }
-      if (product.price != line.unitPrice) {
-        throw AppException(
-            'Harga ${line.title} berubah. Hapus lalu tambahkan lagi.');
-      }
-
-      final counts = <String, int>{};
-      final named = <CartFlavor>[];
-      for (final f in line.flavors) {
-        final flavor = flavors[f.flavorId];
-        final single = products[f.productId];
-        if (flavor == null ||
-            single == null ||
-            !flavor.isActive ||
-            !single.isActive ||
-            flavor.productId != f.productId) {
-          throw AppException('Rasa ${f.name} tidak tersedia.');
-        }
-        if (f.qty <= 0) throw AppException('Jumlah ${f.name} tidak valid.');
-        counts[f.productId] = (counts[f.productId] ?? 0) + f.qty;
-        named.add(CartFlavor(
-          flavorId: flavor.id,
-          productId: single.id,
-          name: flavorLabel(single.name, flavor.name),
-          qty: f.qty,
-        ));
-      }
-
-      final bool valid;
-      if (product.kind == 'bundle') {
-        final required = bundleItems.where((i) => i.bundleId == product.id);
-        valid = line.isBundle &&
-            required.length == counts.length &&
-            required.every((i) => counts[i.productId] == i.qty);
-      } else {
-        valid = !line.isBundle &&
-            line.flavors.length == 1 &&
-            line.flavors.single.productId == product.id;
-      }
-      if (!valid) {
-        throw AppException('Pilihan rasa ${line.title} belum sesuai isinya.');
-      }
-      verified.add(CartLine(
-        id: line.id,
-        productId: product.id,
-        productName: product.name,
-        unitPrice: product.price,
-        isBundle: line.isBundle,
-        flavors: named,
-      ));
-    }
-    return verified;
   }
 
   /// Kode perangkat-tanggal-urutan. Transaksi tidak pernah dihapus, jadi

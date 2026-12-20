@@ -73,6 +73,13 @@ class CartNotifier extends AsyncNotifier<Cart> {
 
   Future<void> setNote(String note) => _change((cart) => cart.withNote(note));
 
+  /// Memperbarui nama dan harga semua baris ke menu sekarang; pilihan dan
+  /// jumlahnya tetap. Barang yang tidak dijual lagi harus dihapus sendiri.
+  Future<void> updatePrices() async {
+    final menu = (await ref.read(menuRepositoryProvider).load()).catalog;
+    await _change(menu.updated);
+  }
+
   Future<void> clear() => _change((_) => Cart(id: newId()));
 
   /// Menyimpan transaksi atas nama pengguna yang login, mengosongkan
@@ -160,7 +167,7 @@ final availabilityProvider =
     Provider.autoDispose.family<Availability?, String?>((ref, exceptLineId) {
   final levels = ref.watch(todayStockProvider).valueOrNull;
   final soldOut = ref.watch(soldOutFlavorsProvider).valueOrNull;
-  final menu = ref.watch(menuProvider).valueOrNull;
+  final menu = ref.watch(fullMenuProvider).valueOrNull?.catalog;
   final cart = ref.watch(cartProvider).valueOrNull;
   if (levels == null || soldOut == null || menu == null || cart == null) {
     return null;
@@ -173,11 +180,20 @@ final availabilityProvider =
   );
 });
 
-/// Pesan siap tampil tentang isi keranjang yang melebihi stok induk atau
-/// ditandai habis, misal draf dari kemarin. Pembayaran pasti ditolak selama
-/// daftar ini berisi.
+/// Pesan siap tampil tentang isi keranjang: melebihi stok induk, ditandai
+/// habis, harga lama, atau berhenti dijual. Aturannya sama dengan checkout,
+/// jadi pembayaran pasti ditolak selama daftar ini berisi.
 final cartProblemsProvider = Provider.autoDispose<List<String>>((ref) {
   final stock = ref.watch(availabilityProvider(null));
+  final menu = ref.watch(fullMenuProvider).valueOrNull?.catalog;
   final cart = ref.watch(cartProvider).valueOrNull;
-  return stock == null || cart == null ? const [] : stock.problemsOf(cart);
+  if (stock == null || menu == null || cart == null) return const [];
+  return cartProblems(cart, menu, stock);
+});
+
+/// Ada harga lama di keranjang; tawarkan [CartNotifier.updatePrices].
+final cartHasOldPriceProvider = Provider.autoDispose<bool>((ref) {
+  final menu = ref.watch(fullMenuProvider).valueOrNull?.catalog;
+  final cart = ref.watch(cartProvider).valueOrNull;
+  return menu != null && cart != null && menu.hasOldPrice(cart);
 });

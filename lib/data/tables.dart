@@ -30,13 +30,39 @@ class StockItems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Donat, Bomboloni, atau menu lain. Satu-satunya penentu stok induk untuk
+/// semua sub kategori dan rasa di dalamnya.
+@DataClassName('Category')
+class Categories extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+
+  /// Null = tanpa hitungan stok.
+  TextColumn get stockItemId =>
+      text().nullable().references(StockItems, #id)();
+
+  /// Di kasir tiap sub kategori mendapat tab sendiri, bukan satu tab bersama.
+  BoolColumn get separateTabs =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Sub kategori (single) atau paket (bundle).
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get kind => text()(); // single | bundle
 
   /// Wajib untuk single, null untuk bundle.
-  TextColumn get stockItemId =>
-      text().nullable().references(StockItems, #id)();
+  TextColumn get categoryId =>
+      text().nullable().references(Categories, #id)();
+
+  /// Nama lengkap, misal "Donat Topping".
   TextColumn get name => text()();
   IntColumn get price => integer()();
   TextColumn get photoPath => text().nullable()();
@@ -50,7 +76,7 @@ class Products extends Table {
 
   @override
   List<String> get customConstraints =>
-      ["CHECK ((kind = 'single') = (stock_item_id IS NOT NULL))"];
+      ["CHECK ((kind = 'single') = (category_id IS NOT NULL))"];
 }
 
 @TableIndex(name: 'idx_flavors_product_active', columns: {#productId, #isActive})
@@ -58,6 +84,7 @@ class Flavors extends Table {
   TextColumn get id => text()();
   TextColumn get productId => text().references(Products, #id)();
   TextColumn get name => text()();
+  IntColumn get color => integer()(); // ARGB
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   IntColumn get createdAt => integer()();
@@ -139,8 +166,9 @@ class SaleItemFlavors extends Table {
   TextColumn get flavorName => text()(); // salinan, mis. "Topping Oreo"
 
   /// Salinan stok induk saat dijual, supaya riwayat stok tidak ikut berubah
-  /// bila menu diubah.
-  TextColumn get stockItemId => text().references(StockItems, #id)();
+  /// bila menu diubah. Null = tanpa hitungan stok.
+  TextColumn get stockItemId =>
+      text().nullable().references(StockItems, #id)();
   IntColumn get qty => integer()();
 
   @override

@@ -342,6 +342,7 @@ void main() {
   });
 
   test('paket disembunyikan bila jenis isinya nonaktif', () async {
+    container.listen(menuProvider, (_, __) {});
     final all = await container.read(menuProvider.future);
     expect(all.bundles, hasLength(12));
     final mix =
@@ -353,8 +354,8 @@ void main() {
     await (shop.db.update(shop.db.products)
           ..where((t) => t.name.equals('Bomboloni Premium')))
         .write(const ProductsCompanion(isActive: Value(false)));
-    container.invalidate(menuProvider);
-    expect((await container.read(menuProvider.future)).bundles, hasLength(8));
+    await pumpEventQueue();
+    expect(container.read(menuProvider).value!.bundles, hasLength(8));
   });
 
   testWidgets('tanggal bisnis berganti sendiri lewat tengah malam WIB',

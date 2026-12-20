@@ -172,7 +172,23 @@ void main() {
           isNull);
     });
 
-    test('jenis tanpa stok induk tidak bisa dijual', () {
+    test('tanpa hitungan stok punya jatah sendiri; stok tak dikenal = 0', () {
+      const s = Availability(
+        levels: {},
+        soldOut: {},
+        stockItemOf: {'roti': null, 'kue': null, 'salah': 'hilang'},
+        inCart: {'roti': 999},
+      );
+      String? block(String id) =>
+          s.flavorBlock(productId: id, flavorId: 'rasa');
+      expect((s.leftFor('roti'), s.leftFor('kue')), (0, 999));
+      expect(block('kue'), isNull);
+      expect(block('roti'), 'Sudah 999 pcs di pesanan');
+      expect(block('salah'), 'Stok tidak dikenal habis');
+      expect(block('tidak ada'), 'Stok tidak dikenal habis');
+    });
+
+    test('jenis yang tidak dikenal tidak bisa dijual', () {
       const cart = Cart(id: 'a', lines: [
         CartLine(
           id: 'x',

@@ -14,6 +14,7 @@ part 'app_database.g.dart';
 @DriftDatabase(tables: [
   Users,
   StockItems,
+  Categories,
   Products,
   Flavors,
   BundleItems,
@@ -32,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -42,6 +43,7 @@ class AppDatabase extends _$AppDatabase {
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) await migrateToV2(this);
+          if (from < 3) await migrateToV3(this);
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

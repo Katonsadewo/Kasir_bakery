@@ -2,7 +2,9 @@ import 'package:drift/drift.dart';
 
 import '../core/ids.dart';
 import '../core/time.dart';
+import '../domain/menu.dart';
 import 'app_database.dart';
+import 'seed.dart';
 
 /// Versi 1 -> 2: stok per rasa menjadi stok per induk (Donat, Bomboloni), dan
 /// rasa bisa ditandai habis.
@@ -154,6 +156,114 @@ Future<void> migrateToV2(AppDatabase db) async {
     // supaya ikut transaksi: bila aplikasi mati tepat setelah commit, migrasi
     // tidak dijalankan dua kali.
     await db.customStatement('PRAGMA user_version = 2');
+  });
+}
+
+/// Versi 2 -> 3: kategori menjadi pemilik stok induk, rasa punya warna, dan
+/// transaksi boleh tanpa stok induk. Lihat [migrateToV2] untuk cara kerjanya.
+Future<void> migrateToV3(AppDatabase db) async {
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+
+  await db.transaction(() async {
+    final donat = menuId('category', 'Donat');
+    final bomboloni = menuId('category', 'Bomboloni');
+    final now = nowMs();
+
+    await db.customStatement('CREATE TABLE "categories" ("id" TEXT NOT NULL, '
+        '"name" TEXT NOT NULL, '
+        '"stock_item_id" TEXT NULL REFERENCES stock_items (id), '
+        '"separate_tabs" INTEGER NOT NULL DEFAULT 0 '
+        'CHECK ("separate_tabs" IN (0, 1)), '
+        '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+        '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+        '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+        'PRIMARY KEY ("id"))');
+    await db.customStatement(
+        'INSERT INTO categories (id, name, stock_item_id, separate_tabs, '
+        'sort_order, created_at, updated_at) '
+        "VALUES (?1, 'Donat', ?3, 1, 0, ?5, ?5), "
+        "(?2, 'Bomboloni', ?4, 0, 1, ?5, ?5)",
+        [
+          donat,
+          bomboloni,
+          menuId('stock', 'Donat'),
+          menuId('stock', 'Bomboloni'),
+          now,
+        ]);
+
+    await _rebuild(
+      db,
+      table: 'products',
+      columns: '"id" TEXT NOT NULL, "kind" TEXT NOT NULL, '
+          '"category_id" TEXT NULL REFERENCES categories (id), '
+          '"name" TEXT NOT NULL, "price" INTEGER NOT NULL, '
+          '"photo_path" TEXT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id"), '
+          "CHECK ((kind = 'single') = (category_id IS NOT NULL))",
+      // Versi 2 hanya mengenal dua stok induk.
+      copy: 'INSERT INTO new_products (rowid, id, kind, category_id, name, '
+          'price, photo_path, is_active, sort_order, created_at, updated_at) '
+          "SELECT rowid, id, kind, CASE WHEN kind <> 'single' THEN NULL "
+          'WHEN stock_item_id = ?3 THEN ?2 ELSE ?1 END, '
+          'name, price, photo_path, is_active, sort_order, created_at, '
+          'updated_at FROM products',
+      args: [donat, bomboloni, menuId('stock', 'Bomboloni')],
+    );
+
+    await _rebuild(
+      db,
+      table: 'flavors',
+      columns: '"id" TEXT NOT NULL, '
+          '"product_id" TEXT NOT NULL REFERENCES products (id), '
+          '"name" TEXT NOT NULL, "color" INTEGER NOT NULL, '
+          '"is_active" INTEGER NOT NULL DEFAULT 1 CHECK ("is_active" IN (0, 1)), '
+          '"sort_order" INTEGER NOT NULL DEFAULT 0, '
+          '"created_at" INTEGER NOT NULL, "updated_at" INTEGER NOT NULL, '
+          'PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_flavors (rowid, id, product_id, name, color, '
+          'is_active, sort_order, created_at, updated_at) '
+          'SELECT rowid, id, product_id, name, ?1, is_active, sort_order, '
+          'created_at, updated_at FROM flavors',
+      args: [defaultFlavorColor],
+      indexes: const [
+        'CREATE INDEX idx_flavors_product_active '
+            'ON flavors (product_id, is_active)',
+      ],
+    );
+    // Id rasa versi paling awal acak, jadi namanya ikut dicocokkan.
+    for (final MapEntry(key: single, value: names) in seedFlavors.entries) {
+      for (final name in names) {
+        await db.customStatement(
+            'UPDATE flavors SET color = ?1 '
+            'WHERE id = ?2 OR lower(trim(name)) = lower(?3)',
+            [seedFlavorColors[name], menuId('flavor', '$single/$name'), name]);
+      }
+    }
+
+    await _rebuild(
+      db,
+      table: 'sale_item_flavors',
+      columns: '"id" TEXT NOT NULL, '
+          '"sale_item_id" TEXT NOT NULL REFERENCES sale_items (id), '
+          '"flavor_id" TEXT NOT NULL REFERENCES flavors (id), '
+          '"flavor_name" TEXT NOT NULL, '
+          '"stock_item_id" TEXT NULL REFERENCES stock_items (id), '
+          '"qty" INTEGER NOT NULL, PRIMARY KEY ("id")',
+      copy: 'INSERT INTO new_sale_item_flavors (rowid, id, sale_item_id, '
+          'flavor_id, flavor_name, stock_item_id, qty) '
+          'SELECT rowid, id, sale_item_id, flavor_id, flavor_name, '
+          'stock_item_id, qty FROM sale_item_flavors',
+      args: const [],
+      indexes: const [
+        'CREATE INDEX idx_sif_sale_item ON sale_item_flavors (sale_item_id)',
+        'CREATE INDEX idx_sif_flavor ON sale_item_flavors (flavor_id)',
+      ],
+    );
+
+    await db.customStatement('PRAGMA user_version = 3');
   });
 }
 

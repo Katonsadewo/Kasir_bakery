@@ -99,8 +99,10 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
     );
   }
 
-  /// Sisa stok induk jenis ini, sudah dikurangi pilihan di layar ini.
-  String _leftLabel(String productId, Availability stock) {
+  /// Sisa stok induk jenis ini, sudah dikurangi pilihan di layar ini. Null
+  /// bila tanpa hitungan stok.
+  String? _leftLabel(String productId, Availability stock) {
+    if (!stock.tracksStock(productId)) return null;
     final name = stock.levels[stock.stockItemOf[productId]]?.name ?? '';
     return 'Sisa stok $name ${_selection.leftOf(productId, stock)}';
   }
@@ -154,7 +156,8 @@ class _BundlePickerScreenState extends ConsumerState<BundlePickerScreen> {
                   ),
                 ],
               ),
-              Text(_leftLabel(item.productId, stock)),
+              if (_leftLabel(item.productId, stock) case final left?)
+                Text(left),
               for (final single in widget.menu.singles
                   .where((s) => s.product.id == item.productId))
                 for (final flavor in single.flavors)

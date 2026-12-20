@@ -6,9 +6,9 @@ import '../../core/app_exception.dart';
 import '../../core/ids.dart';
 import '../../core/time.dart';
 import '../../domain/availability.dart';
-import '../../domain/cart.dart';
 import '../app_database.dart';
 import 'auth_repository.dart';
+import 'menu_repository.dart';
 import 'settings_repository.dart';
 
 /// Rasa beserta nama lengkapnya, misal "Topping Oreo".
@@ -25,10 +25,13 @@ const _available = 'available';
 /// Stok per induk dan tanda habis untuk satu hari bisnis. Setiap hari mulai
 /// dari 0 dan tanpa tanda habis.
 class StockRepository {
-  StockRepository(this._db, {int Function() clock = nowMs}) : _now = clock;
+  StockRepository(this._db, {int Function() clock = nowMs})
+      : _now = clock,
+        _menu = MenuRepository(_db);
 
   final AppDatabase _db;
   final int Function() _now;
+  final MenuRepository _menu;
 
   /// Per id stok induk, dalam urutan tampil.
   Stream<Map<String, StockLevel>> watchLevels(String businessDate) =>
@@ -57,19 +60,11 @@ class StockRepository {
   Future<Set<String>> soldOut(String businessDate) async =>
       (await _soldOutQuery(businessDate).get()).toSet();
 
-  /// Id jenis satuan -> id stok induknya, termasuk jenis nonaktif.
-  Future<Map<String, String>> stockItemOf() async => {
-        for (final p in await (_db.select(_db.products)
-              ..where((t) => t.stockItemId.isNotNull()))
-            .get())
-          p.id: p.stockItemId!,
-      };
-
   /// Aturan jual untuk [businessDate], langsung dari database.
   Future<Availability> availability(String businessDate) async => Availability(
         levels: await levels(businessDate),
         soldOut: await soldOut(businessDate),
-        stockItemOf: await stockItemOf(),
+        stockItemOf: (await _menu.load()).catalog.stockItemOf,
       );
 
   /// Menandai rasa habis untuk hari ini, atau membatalkannya. Besok tandanya
@@ -174,25 +169,10 @@ class StockRepository {
   }
 
   /// Semua rasa dalam urutan menu, termasuk yang nonaktif.
-  Future<List<FlavorName>> flavorNames() async {
-    final rows = await (_db.select(_db.flavors).join([
-      innerJoin(
-          _db.products, _db.products.id.equalsExp(_db.flavors.productId)),
-    ])
-          ..orderBy([
-            OrderingTerm.asc(_db.products.sortOrder),
-            OrderingTerm.asc(_db.flavors.sortOrder),
-          ]))
-        .get();
-    return [
-      for (final row in rows)
-        (
-          flavorId: row.readTable(_db.flavors).id,
-          name: flavorLabel(row.readTable(_db.products).name,
-              row.readTable(_db.flavors).name),
-        ),
-    ];
-  }
+  Future<List<FlavorName>> flavorNames() async => [
+        for (final f in (await _menu.load()).catalog.flavors.values)
+          (flavorId: f.id, name: f.label),
+      ];
 
   /// Stok induk yang diproduksi pada [businessDate] (setelah koreksi), yang
   /// sisanya harus dihitung saat tutup shift.
@@ -262,7 +242,7 @@ class StockRepository {
           WHERE s.business_date BETWEEN ?1 AND ?2 AND s.status = 'completed'
         ) e ON e.stock_item_id = t.id
         GROUP BY t.id, e.business_date
-        ORDER BY e.business_date, t.sort_order
+        ORDER BY COALESCE(e.business_date, ?2), t.sort_order
         ''',
         variables: [Variable.withString(from), Variable.withString(to)],
         readsFrom: {

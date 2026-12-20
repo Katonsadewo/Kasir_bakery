@@ -13,7 +13,7 @@ import '../../data/repositories/device_repository.dart';
 import '../../data/repositories/shift_repository.dart';
 import '../../domain/cart.dart';
 import '../cashier/cashier_screen.dart';
-import '../menu/menu_preview_screen.dart';
+import '../menu/menu_screen.dart';
 import '../reports/daily_report_screen.dart';
 import '../sales/sales_history_screen.dart';
 import '../settings/settings_screen.dart';
@@ -86,7 +86,7 @@ class HomeScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.restaurant_menu),
             title: const Text('Menu dan harga'),
-            onTap: () => go(const MenuPreviewScreen()),
+            onTap: () => go(const MenuScreen()),
           ),
           ListTile(
             leading: const Icon(Icons.history),

@@ -164,9 +164,10 @@ class _StockScreenState extends ConsumerState<StockScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (widget.firstProduction) ...[
-              const InfoCard(
+              InfoCard(
                 'Shift sudah dibuka, tetapi produksi hari ini belum diisi. '
-                'Donat atau Bomboloni dengan stok 0 tidak bisa dijual. Kalau '
+                '${levels.values.map((l) => l.name).join(' atau ')} dengan '
+                'stok 0 tidak bisa dijual. Kalau '
                 'belum ada, isi nanti lewat menu Stok hari ini.',
               ),
               const SizedBox(height: 16),

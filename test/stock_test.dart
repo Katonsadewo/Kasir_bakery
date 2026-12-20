@@ -93,6 +93,16 @@ void main() {
     await shop.sell([shop.single('Topping Oreo', 3)]);
   });
 
+  test('urutan stok tetap walau hanya satu induk yang diproduksi', () async {
+    Future<List<String>> names() async => [
+          for (final level in (await shop.stock.levels('2026-12-19')).values)
+            level.name,
+        ];
+    expect(await names(), ['Donat', 'Bomboloni']);
+    await shop.produce({'Donat': 3});
+    expect(await names(), ['Donat', 'Bomboloni']);
+  });
+
   test('watchLevels ikut berubah setelah penjualan', () async {
     await shop.produce({'Donat': 3});
     final id = menuId('stock', 'Donat');
@@ -148,7 +158,8 @@ void main() {
     await shop.sell([shop.single('Topping Oreo', 3)]);
     await (shop.db.update(shop.db.products)
           ..where((t) => t.name.equals('Donat Topping')))
-        .write(ProductsCompanion(stockItemId: Value(menuId('stock', 'Bomboloni'))));
+        .write(ProductsCompanion(
+            categoryId: Value(menuId('category', 'Bomboloni'))));
     expect((await shop.level('Donat')).available, 7);
     await shop.sell([shop.single('Topping Oreo', 2)]);
     expect((await shop.level('Donat')).available, 7);

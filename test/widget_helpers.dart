@@ -157,6 +157,24 @@ class AppTester {
 
   Future<T> db<T>(Future<T> Function() action) async =>
       (await tester.runAsync(action)) as T;
+
+  /// Seperti [db], untuk beberapa perubahan sekaligus selagi layar terbuka.
+  /// Layar ikut dijalankan, karena perubahan berikutnya menunggu layar selesai
+  /// membaca ulang perubahan sebelumnya.
+  Future<void> change(Future<void> Function() action) async {
+    var done = false;
+    Object? error;
+    await tester.runAsync(() async {
+      action().catchError((Object e) => error = e).whenComplete(() => done = true);
+    });
+    while (!done) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
+    await settle();
+    if (error != null) throw error!;
+  }
 }
 
 /// Kotak satu rasa di grid, misal "Topping Oreo".

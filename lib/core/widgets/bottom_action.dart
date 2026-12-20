@@ -8,6 +8,7 @@ class BottomAction extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.note,
+    this.noteIsError = false,
   });
 
   final String label;
@@ -15,6 +16,9 @@ class BottomAction extends StatelessWidget {
 
   /// Keterangan di atas tombol, misal alasan tombolnya mati.
   final String? note;
+
+  /// [note] adalah galat: berwarna dan langsung dibacakan pembaca layar.
+  final bool noteIsError;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +32,16 @@ class BottomAction extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (note != null) ...[
-              Text(note, textAlign: TextAlign.center),
+              Semantics(
+                liveRegion: noteIsError,
+                child: Text(
+                  note,
+                  textAlign: TextAlign.center,
+                  style: noteIsError
+                      ? TextStyle(color: Theme.of(context).colorScheme.error)
+                      : null,
+                ),
+              ),
               const SizedBox(height: 8),
             ],
             FilledButton(

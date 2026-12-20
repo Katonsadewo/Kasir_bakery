@@ -29,6 +29,17 @@ typedef BundleItemInfo = ({
   List<String> flavorIds,
 });
 
+/// Paling banyak pcs satu sub kategori tanpa hitungan stok dalam satu pesanan,
+/// untuk menangkap salah ketik.
+const maxUntrackedPcs = 999;
+
+/// Jatah yang dipakai bersama: id stok induk, atau id sub kategori itu sendiri
+/// bila tanpa hitungan stok. Null bila sub kategorinya tidak dikenal.
+String? stockPoolOf(Map<String, String?> stockItemOf, String productId) =>
+    stockItemOf.containsKey(productId)
+        ? stockItemOf[productId] ?? productId
+        : null;
+
 /// Apa yang masih bisa dijual pada satu hari. Dipakai tampilan, keranjang, dan
 /// checkout, supaya ketiganya memakai aturan yang sama.
 class Availability {
@@ -45,65 +56,89 @@ class Availability {
   /// Id rasa yang ditandai habis.
   final Set<String> soldOut;
 
-  /// Id jenis satuan -> id stok induknya, termasuk jenis nonaktif.
-  final Map<String, String> stockItemOf;
+  /// Id sub kategori -> id stok induknya, termasuk yang berhenti dijual. Null
+  /// berarti tanpa hitungan stok; tidak ada di peta berarti tidak dikenal dan
+  /// tidak bisa dijual.
+  final Map<String, String?> stockItemOf;
 
-  /// Pcs per stok induk yang sudah ada di keranjang; mengurangi [left].
+  /// Pcs per [stockPoolOf] yang sudah ada di keranjang; mengurangi [left].
   final Map<String, int> inCart;
 
   bool isSoldOut(String flavorId) => soldOut.contains(flavorId);
 
+  /// Apakah sub kategori ini punya stok induk yang dihitung.
+  bool tracksStock(String productId) => stockItemOf[productId] != null;
+
+  String? poolOf(String productId) => stockPoolOf(stockItemOf, productId);
+
+  /// Batas satu jatah sebelum dikurangi keranjang. Stok induk yang tidak
+  /// dikenal dianggap 0, bukan tanpa batas.
+  int _limit(String? pool) {
+    if (_isUntracked(pool)) return maxUntrackedPcs;
+    return levels[pool]?.available ?? 0;
+  }
+
+  bool _isUntracked(String? pool) =>
+      stockItemOf.containsKey(pool) && stockItemOf[pool] == null;
+
+  String _stockName(String? pool) => levels[pool]?.name ?? 'tidak dikenal';
+
   /// Sisa satu stok induk setelah dikurangi isi keranjang, tidak pernah minus.
-  int left(String stockItemId) {
-    final left =
-        (levels[stockItemId]?.available ?? 0) - (inCart[stockItemId] ?? 0);
+  int left(String stockItemId) => _left(stockItemId);
+
+  int _left(String? pool) {
+    final left = _limit(pool) - (inCart[pool] ?? 0);
     return left < 0 ? 0 : left;
   }
 
-  /// Sisa stok induk milik satu jenis satuan.
-  int leftFor(String productId) => left(stockItemOf[productId] ?? '');
+  /// Pcs yang masih bisa ditambah untuk satu sub kategori. Tanpa hitungan
+  /// stok, batasnya [maxUntrackedPcs].
+  int leftFor(String productId) => _left(poolOf(productId));
 
   /// Alasan rasa ini tidak bisa ditambah ke pesanan; null bila bisa.
   String? flavorBlock({required String productId, required String flavorId}) {
     if (isSoldOut(flavorId)) return 'Habis hari ini';
     if (leftFor(productId) > 0) return null;
-    final level = levels[stockItemOf[productId]];
-    if (level == null || level.available <= 0) {
-      return 'Stok ${level?.name ?? 'tidak dikenal'} habis';
-    }
-    return 'Semua ${level.name} sudah di pesanan';
+    final pool = poolOf(productId);
+    if (_limit(pool) <= 0) return 'Stok ${_stockName(pool)} habis';
+    return _isUntracked(pool)
+        ? 'Sudah $maxUntrackedPcs pcs di pesanan'
+        : 'Semua ${_stockName(pool)} sudah di pesanan';
   }
 
   /// Alasan paket ini tidak bisa dipilih; null bila bisa.
   String? bundleBlock(List<BundleItemInfo> items) {
-    final needs = <String, int>{};
+    final needs = <String?, int>{};
     for (final item in items) {
-      final id = stockItemOf[item.productId] ?? '';
-      needs[id] = (needs[id] ?? 0) + item.qty;
+      final pool = poolOf(item.productId);
+      needs[pool] = (needs[pool] ?? 0) + item.qty;
     }
     final reasons = [
-      for (final MapEntry(key: id, value: need) in needs.entries)
-        if (left(id) < need)
-          'Stok ${levels[id]?.name ?? 'tidak dikenal'} tinggal ${left(id)}, '
-              'perlu $need',
+      for (final MapEntry(key: pool, value: need) in needs.entries)
+        if (_left(pool) < need)
+          _isUntracked(pool)
+              ? 'Pesanan sudah terlalu banyak'
+              : 'Stok ${_stockName(pool)} tinggal ${_left(pool)}, perlu $need',
       for (final item in items)
         if (item.flavorIds.every(isSoldOut)) 'Semua rasa ${item.name} habis',
     ];
     return reasons.isEmpty ? null : reasons.join('. ');
   }
 
-  /// Yang membuat checkout [cart] pasti ditolak, misal draf dari kemarin.
-  /// Kosong bila semuanya bisa dijual.
+  /// Masalah stok dan tanda habis yang membuat [cart] tidak bisa dibayar.
+  /// Aturan lengkapnya di cartProblems.
   List<String> problemsOf(Cart cart) {
-    final totals = cart.stockTotals(stockItemOf);
     final flavors = {
       for (final f in cart.lines.expand((l) => l.flavors)) f.flavorId: f,
     };
     return [
-      for (final MapEntry(key: id, value: total) in totals.entries)
-        if (total > (levels[id]?.available ?? 0))
-          'Stok ${levels[id]?.name ?? 'tidak dikenal'} tinggal '
-              '${levels[id]?.available ?? 0}, pesanan ini butuh $total.',
+      for (final MapEntry(key: pool, value: total)
+          in cart.stockTotals(stockItemOf).entries)
+        if (total > _limit(pool))
+          _isUntracked(pool)
+              ? _tooMany(cart, pool)
+              : 'Stok ${_stockName(pool)} tinggal ${_limit(pool)}, '
+                  'pesanan ini butuh $total.',
       for (final f in flavors.values)
         if (!stockItemOf.containsKey(f.productId))
           'Rasa ${f.name} tidak tersedia.'
@@ -131,16 +166,27 @@ class Availability {
     }
 
     final totalsBefore = before.stockTotals(stockItemOf);
-    for (final MapEntry(key: id, value: total)
+    for (final MapEntry(key: pool, value: total)
         in after.stockTotals(stockItemOf).entries) {
-      final had = totalsBefore[id] ?? 0;
-      final available = levels[id]?.available ?? 0;
-      if (total <= had || total <= available) continue;
-      final name = levels[id]?.name ?? 'tidak dikenal';
-      if (available <= 0) throw AppException('Stok $name habis.');
+      final had = totalsBefore[pool] ?? 0;
+      final limit = _limit(pool);
+      if (total <= had || total <= limit) continue;
+      if (_isUntracked(pool)) throw AppException(_tooMany(after, pool));
+      final name = _stockName(pool);
+      if (limit <= 0) throw AppException('Stok $name habis.');
       throw AppException(had == 0
-          ? 'Stok $name tinggal $available.'
-          : 'Stok $name tinggal $available, sudah $had di pesanan.');
+          ? 'Stok $name tinggal $limit.'
+          : 'Stok $name tinggal $limit, sudah $had di pesanan.');
     }
+  }
+
+  /// [productId] = sub kategori tanpa hitungan stok.
+  String _tooMany(Cart cart, String productId) {
+    final names = {
+      for (final f in cart.lines.expand((l) => l.flavors))
+        if (f.productId == productId) f.name,
+    };
+    return '${names.join(' dan ')} paling banyak $maxUntrackedPcs pcs '
+        'dalam satu pesanan.';
   }
 }

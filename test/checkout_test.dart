@@ -94,10 +94,10 @@ void main() {
         }
       }
       int pcs(String stockItem) => items
-          .where((i) => seedStockItems[stockItem]!.contains(i.$1))
+          .where((i) => seedCategories[stockItem]!.contains(i.$1))
           .fold(0, (sum, i) => sum + i.$2);
       await shop.produce(
-          {for (final stock in seedStockItems.keys) stock: pcs(stock)});
+          {for (final stock in seedCategories.keys) stock: pcs(stock)});
       final id = await shop.sell([shop.bundle(name, picks)]);
       expect((await shop.sales.receiptOf(id, viewer: shop.sari)).sale.total, price, reason: name);
     }
@@ -258,7 +258,7 @@ void main() {
         shop.sell([
           shop.bundle('Paket 3 Topping', {'Topping Oreo': 3})
         ]),
-        throwsApp('tidak tersedia'));
+        throwsApp('tidak dijual'));
     await expectNothingSaved();
   });
 

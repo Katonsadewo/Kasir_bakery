@@ -8,8 +8,13 @@ String shortProductName(String name) =>
     name.startsWith('Donat ') ? name.substring('Donat '.length) : name;
 
 /// Nama lengkap rasa, misal "Topping Oreo", karena nama rasa bisa kembar.
-String flavorLabel(String productName, String flavorName) =>
-    '${shortProductName(productName)} $flavorName';
+/// Bila nama rasanya sudah diawali nama jenisnya, tidak digandakan.
+String flavorLabel(String productName, String flavorName) {
+  final short = shortProductName(productName);
+  return '$flavorName '.toLowerCase().startsWith('${short.toLowerCase()} ')
+      ? flavorName
+      : '$short $flavorName';
+}
 
 class CartFlavor {
   const CartFlavor({
@@ -160,15 +165,15 @@ class Cart {
     return sum;
   }
 
-  /// Jumlah pcs per stok induk, satuan dan isi paket. [stockItemOf] = id jenis
-  /// satuan -> id stok induknya.
-  Map<String, int> stockTotals(Map<String, String> stockItemOf,
+  /// Jumlah pcs per [stockPoolOf], satuan dan isi paket. [stockItemOf]: lihat
+  /// [Availability.stockItemOf].
+  Map<String, int> stockTotals(Map<String, String?> stockItemOf,
       {String? exceptLineId}) {
     final totals = <String, int>{};
     for (final line in lines) {
       if (line.id == exceptLineId) continue;
       for (final f in line.flavors) {
-        if (stockItemOf[f.productId] case final id?) {
+        if (stockPoolOf(stockItemOf, f.productId) case final id?) {
           totals[id] = (totals[id] ?? 0) + f.qty;
         }
       }
@@ -204,7 +209,7 @@ class Cart {
   /// Menambah baris baru, atau mengganti baris dengan id yang sama.
   Cart put(CartLine line) {
     final exists = lines.any((l) => l.id == line.id);
-    return _withLines(exists
+    return withLines(exists
         ? [for (final l in lines) l.id == line.id ? line : l]
         : [...lines, line]);
   }
@@ -212,7 +217,7 @@ class Cart {
   /// Khusus satuan. Jumlah 0 menghapus barisnya.
   Cart setQty(String lineId, int qty) {
     if (qty <= 0) return remove(lineId);
-    return _withLines([
+    return withLines([
       for (final l in lines)
         l.id == lineId && !l.isBundle
             ? l._withFlavors([l.flavors.single.withQty(qty)])
@@ -220,14 +225,14 @@ class Cart {
     ]);
   }
 
-  Cart remove(String lineId) => _withLines([
+  Cart remove(String lineId) => withLines([
         for (final l in lines)
           if (l.id != lineId) l,
       ]);
 
   Cart withNote(String note) => Cart(id: id, lines: lines, note: note.trim());
 
-  Cart _withLines(List<CartLine> lines) =>
+  Cart withLines(List<CartLine> lines) =>
       Cart(id: id, lines: lines, note: note);
 }
 
@@ -253,9 +258,9 @@ class BundleSelection {
   /// yang memakai induk yang sama (Klasik dan Topping berbagi Donat). [stock]
   /// tidak boleh sudah menghitung paket ini; lihat availabilityProvider.
   int leftOf(String productId, Availability stock) {
-    final item = stock.stockItemOf[productId];
+    final pool = stock.poolOf(productId);
     final left = stock.leftFor(productId) -
-        _sum((f) => stock.stockItemOf[f.productId] == item);
+        _sum((f) => stock.poolOf(f.productId) == pool);
     return left < 0 ? 0 : left;
   }
 

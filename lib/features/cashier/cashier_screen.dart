@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,7 +9,6 @@ import '../stock/stock_screen.dart';
 import 'bundle_tab.dart';
 import 'cart_panel.dart';
 import 'flavor_grid.dart';
-import 'menu_groups.dart';
 import 'stock_bar.dart';
 
 class CashierScreen extends ConsumerWidget {
@@ -36,67 +36,124 @@ class CashierScreen extends ConsumerWidget {
       );
     }
 
-    final tabs = singlesTabsOf(menu.singles);
+    return _CashierBody(menu: menu);
+  }
+}
+
+class _CashierBody extends StatefulWidget {
+  const _CashierBody({required this.menu});
+
+  final MenuData menu;
+
+  @override
+  State<_CashierBody> createState() => _CashierBodyState();
+}
+
+class _CashierBodyState extends State<_CashierBody>
+    with TickerProviderStateMixin {
+  late List<String> _tabIds = _idsOf(widget.menu);
+  late TabController _tabs = TabController(length: _tabIds.length, vsync: this);
+
+  static List<String> _idsOf(MenuData menu) =>
+      [for (final tab in menu.tabs) tab.id, 'paket'];
+
+  /// Tab bisa bertambah, hilang, atau berpindah selagi layar terbuka. Yang
+  /// sedang dilihat dicari lagi dengan idnya, bukan urutannya.
+  @override
+  void didUpdateWidget(_CashierBody old) {
+    super.didUpdateWidget(old);
+    final ids = _idsOf(widget.menu);
+    if (listEquals(ids, _tabIds)) return;
+    final index = ids.indexOf(_tabIds[_tabs.index]);
+    _tabs.dispose();
+    _tabs = TabController(
+        length: ids.length, initialIndex: index < 0 ? 0 : index, vsync: this);
+    _tabIds = ids;
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = widget.menu;
+    final isEmpty = menu.singles.isEmpty;
     // Scaffold sendiri supaya pesan tidak menutupi tombol Bayar.
     final menuPane = ScaffoldMessenger(
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        body: TabBarView(
-          children: [
-            for (final tab in tabs) FlavorGrid(tab: tab),
-            BundleTab(menu: menu),
-          ],
-        ),
+        body: isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Belum ada menu yang dijual. Owner bisa menambah atau '
+                    'menjualnya lagi di Menu dan harga.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : TabBarView(
+                controller: _tabs,
+                children: [
+                  for (final tab in menu.tabs)
+                    FlavorGrid(key: ValueKey(tab.id), tab: tab),
+                  BundleTab(key: const ValueKey('paket'), menu: menu),
+                ],
+              ),
       ),
     );
 
-    return DefaultTabController(
-      length: tabs.length + 1,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final twoPane = constraints.maxWidth >= twoPaneWidth;
-        return Scaffold(
-          // Isian hanya ada di dialog, jadi layar ini tidak perlu menyusut.
-          resizeToAvoidBottomInset: false,
-          appBar: AppBar(
-            title: const Text('Kasir'),
-            actions: [
-              IconButton(
-                tooltip: 'Stok hari ini',
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const StockScreen())),
-                icon: const Icon(Icons.inventory_2_outlined),
-              ),
-            ],
-            bottom: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                for (final tab in tabs) Tab(text: tab.label),
-                const Tab(text: 'Paket'),
-              ],
+    return LayoutBuilder(builder: (context, constraints) {
+      final twoPane = constraints.maxWidth >= twoPaneWidth;
+      return Scaffold(
+        // Isian hanya ada di dialog, jadi layar ini tidak perlu menyusut.
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          title: const Text('Kasir'),
+          actions: [
+            IconButton(
+              tooltip: 'Stok hari ini',
+              onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const StockScreen())),
+              icon: const Icon(Icons.inventory_2_outlined),
             ),
-          ),
-          body: Column(
-            children: [
-              const StockBar(),
-              Expanded(
-                child: twoPane
-                    ? Row(
-                        children: [
-                          Expanded(child: menuPane),
-                          const VerticalDivider(width: 1),
-                          const SizedBox(width: 360, child: CartPanel()),
-                        ],
-                      )
-                    : menuPane,
-              ),
-            ],
-          ),
-          bottomNavigationBar: twoPane ? null : const _CartBar(),
-        );
-      }),
-    );
+          ],
+          bottom: isEmpty
+              ? null
+              : TabBar(
+                  controller: _tabs,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    for (final tab in menu.tabs) Tab(text: tab.label),
+                    const Tab(text: 'Paket'),
+                  ],
+                ),
+        ),
+        body: Column(
+          children: [
+            const StockBar(),
+            Expanded(
+              child: twoPane
+                  ? Row(
+                      children: [
+                        Expanded(child: menuPane),
+                        const VerticalDivider(width: 1),
+                        const SizedBox(width: 360, child: CartPanel()),
+                      ],
+                    )
+                  : menuPane,
+            ),
+          ],
+        ),
+        bottomNavigationBar: twoPane ? null : const _CartBar(),
+      );
+    });
   }
 }
 

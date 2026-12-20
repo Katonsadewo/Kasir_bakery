@@ -6,6 +6,7 @@ import 'package:kasir_donat/core/ids.dart';
 import 'package:kasir_donat/data/app_database.dart';
 import 'package:kasir_donat/data/repositories/auth_repository.dart';
 import 'package:kasir_donat/data/repositories/device_repository.dart';
+import 'package:kasir_donat/data/repositories/menu_repository.dart';
 import 'package:kasir_donat/data/repositories/report_repository.dart';
 import 'package:kasir_donat/data/repositories/sales_repository.dart';
 import 'package:kasir_donat/data/repositories/settings_repository.dart';
@@ -13,6 +14,7 @@ import 'package:kasir_donat/data/repositories/shift_repository.dart';
 import 'package:kasir_donat/data/repositories/stock_repository.dart';
 import 'package:kasir_donat/domain/availability.dart';
 import 'package:kasir_donat/domain/cart.dart';
+import 'package:kasir_donat/domain/menu.dart';
 
 /// Database contoh dengan menu awal, owner Katon, dan kasir Sari.
 class TestShop {
@@ -28,27 +30,45 @@ class TestShop {
   late final stock = StockRepository(db, clock: () => now);
   late final sales = SalesRepository(db, clock: () => now);
   late final reports = ReportRepository(db, clock: () => now);
+  late final menu = MenuRepository(db, clock: () => now);
   late final settings = SettingsRepository(db);
   late final device = DeviceRepository(db, clock: () => now);
   late final User owner, sari;
-  late final Map<String, Product> products;
+  late Map<String, Product> products;
 
   /// Kunci = nama lengkap, misal "Topping Oreo".
-  late final Map<String, Flavor> flavors;
+  late Map<String, Flavor> flavors;
 
   static Future<TestShop> open([AppDatabase? db]) async {
     final shop = TestShop._(db ?? AppDatabase(NativeDatabase.memory()));
     shop.owner = await shop.auth.createFirstOwner(name: 'Katon', pin: '1234');
     shop.sari = await shop.auth.addUser(
         actor: shop.owner, name: 'Sari', role: roleCashier, pin: '1111');
-    final products = await shop.db.select(shop.db.products).get();
-    shop.products = {for (final p in products) p.name: p};
-    final byId = {for (final p in products) p.id: p};
-    shop.flavors = {
-      for (final f in await shop.db.select(shop.db.flavors).get())
+    await shop.readMenu();
+    return shop;
+  }
+
+  /// Membaca ulang [products] dan [flavors] setelah menu diubah.
+  Future<void> readMenu() async {
+    final rows = await db.select(db.products).get();
+    products = {for (final p in rows) p.name: p};
+    final byId = {for (final p in rows) p.id: p};
+    flavors = {
+      for (final f in await db.select(db.flavors).get())
         flavorLabel(byId[f.productId]!.name, f.name): f,
     };
-    return shop;
+  }
+
+  /// Menu lain tanpa hitungan stok, dengan satu rasa.
+  Future<void> addSaltbread() async {
+    final product =
+        await menu.addCategory(actor: owner, name: 'Saltbread', price: 15000);
+    await menu.addFlavor(
+        actor: owner,
+        subcategoryId: product.id,
+        name: 'Original',
+        color: defaultFlavorColor);
+    await readMenu();
   }
 
   Product productOf(String flavor) =>

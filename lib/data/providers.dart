@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/time.dart';
@@ -11,6 +10,7 @@ import 'export/report_export_service.dart';
 import 'export/report_file_output.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/device_repository.dart';
+import 'repositories/menu_repository.dart';
 import 'repositories/report_repository.dart';
 import 'repositories/sales_repository.dart';
 import 'repositories/settings_repository.dart';
@@ -18,7 +18,9 @@ import 'repositories/shift_repository.dart';
 import 'repositories/stock_repository.dart';
 
 export '../domain/availability.dart';
+export '../domain/menu.dart';
 export 'cart_provider.dart';
+export 'repositories/menu_repository.dart';
 
 /// Jam aplikasi (epoch ms UTC); diganti di tes.
 final clockProvider = Provider<int Function()>((ref) => nowMs);
@@ -53,6 +55,10 @@ final deviceRoleProvider = StreamProvider<DeviceRole>(
 
 final stockRepositoryProvider = Provider<StockRepository>((ref) =>
     StockRepository(ref.watch(databaseProvider),
+        clock: ref.watch(clockProvider)));
+
+final menuRepositoryProvider = Provider<MenuRepository>((ref) =>
+    MenuRepository(ref.watch(databaseProvider),
         clock: ref.watch(clockProvider)));
 
 final salesRepositoryProvider = Provider<SalesRepository>((ref) =>
@@ -164,67 +170,11 @@ class SessionNotifier extends Notifier<User?> {
   void lock() => state = null;
 }
 
-/// Satu jenis satuan beserta rasanya.
-class SingleWithFlavors {
-  SingleWithFlavors(this.product, this.flavors);
-  final Product product;
-  final List<Flavor> flavors;
-}
+/// Menu lengkap untuk layar Menu dan harga, termasuk yang berhenti dijual.
+/// Mengubahnya lewat [MenuRepository]. Ikut berubah sendiri.
+final fullMenuProvider = StreamProvider<FullMenu>(
+    (ref) => ref.watch(menuRepositoryProvider).watch());
 
-/// Satu paket beserta isinya (jenis, jumlah, dan rasa aktifnya).
-class BundleWithItems {
-  BundleWithItems(this.product, this.items);
-  final Product product;
-  final List<BundleItemInfo> items;
-
-  /// Isi paket untuk BundleSelection.
-  Map<String, int> get needs => {for (final i in items) i.productId: i.qty};
-}
-
-class MenuData {
-  MenuData(this.singles, this.bundles, {this.stockItemOf = const {}});
-  final List<SingleWithFlavors> singles;
-  final List<BundleWithItems> bundles;
-
-  /// Id jenis satuan -> id stok induknya, termasuk jenis nonaktif yang masih
-  /// bisa ada di draf pesanan.
-  final Map<String, String> stockItemOf;
-}
-
-final menuProvider = FutureProvider<MenuData>((ref) async {
-  final db = ref.watch(databaseProvider);
-  final products = await (db.select(db.products)
-        ..where((t) => t.isActive.equals(true))
-        ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
-      .get();
-  final flavors = await (db.select(db.flavors)
-        ..where((t) => t.isActive.equals(true))
-        ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
-      .get();
-  final items = await db.select(db.bundleItems).get();
-  final byId = {for (final p in products) p.id: p};
-
-  final singles = [
-    for (final p in products.where((p) => p.kind == 'single'))
-      SingleWithFlavors(p, flavors.where((f) => f.productId == p.id).toList()),
-  ];
-  final bundles = [
-    for (final p in products.where((p) => p.kind == 'bundle'))
-      // Paket tidak dijual bila salah satu jenis isinya nonaktif.
-      if (items.every((i) => i.bundleId != p.id || byId.containsKey(i.productId)))
-        BundleWithItems(p, [
-          for (final i in items.where((i) => i.bundleId == p.id))
-            (
-              productId: i.productId,
-              name: byId[i.productId]!.name,
-              qty: i.qty,
-              flavorIds: [
-                for (final f in flavors)
-                  if (f.productId == i.productId) f.id,
-              ],
-            ),
-        ]),
-  ];
-  return MenuData(singles, bundles,
-      stockItemOf: await ref.watch(stockRepositoryProvider).stockItemOf());
-});
+/// Menu yang dijual sekarang, untuk layar kasir dan stok.
+final menuProvider = StreamProvider<MenuData>((ref) =>
+    ref.watch(menuRepositoryProvider).watch().map((menu) => menu.forSale));

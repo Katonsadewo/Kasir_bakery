@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,15 +9,15 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../data/app_database.dart';
 import '../../data/providers.dart';
 import '../../domain/cart.dart';
+import '../menu/flavor_image.dart';
 import 'cart_actions.dart';
-import 'menu_groups.dart';
 import 'qty_dialog.dart';
 
-/// Isi satu tab satuan: grid kotak rasa, dikelompokkan per jenis.
+/// Isi satu tab satuan: grid kotak rasa, dikelompokkan per sub kategori.
 class FlavorGrid extends StatelessWidget {
   const FlavorGrid({super.key, required this.tab});
 
-  final SinglesTab tab;
+  final MenuTab tab;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +29,7 @@ class FlavorGrid extends StatelessWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               sliver: SliverToBoxAdapter(
-                child: Text(groupTitle(single.product.name),
+                child: Text(single.name,
                     style: Theme.of(context).textTheme.titleLarge),
               ),
             ),
@@ -36,9 +38,11 @@ class FlavorGrid extends StatelessWidget {
             sliver: SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: scaler.scale(16) * 10,
-                // Cukup untuk nama dua baris, harga, dan alasan dua baris.
-                mainAxisExtent:
-                    28 + scaler.scale(16) * 3 + scaler.scale(14) * 4.5,
+                // Cukup untuk gambar, nama dua baris, dan alasan dua baris.
+                mainAxisExtent: 32 +
+                    math.max(_imageSize, scaler.scale(14) * 1.5) +
+                    scaler.scale(16) * 3 +
+                    scaler.scale(14) * 3,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
               ),
@@ -52,6 +56,8 @@ class FlavorGrid extends StatelessWidget {
     );
   }
 }
+
+const _imageSize = 36.0;
 
 /// Kotak satu rasa: ketuk = +1, tekan lama = ketik jumlah atau tandai habis.
 class FlavorTile extends ConsumerWidget {
@@ -155,14 +161,27 @@ class FlavorTile extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Row(
+                            children: [
+                              FlavorImage(
+                                  color: flavor.color, size: _imageSize),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(formatRupiah(product.price)),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
                           Flexible(
                             child: Text(flavor.name,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: text.titleMedium),
                           ),
-                          Text(formatRupiah(product.price),
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
                         ],
                       ),
                     ),

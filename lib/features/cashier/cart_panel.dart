@@ -141,7 +141,7 @@ class PayButton extends ConsumerWidget {
   }
 }
 
-/// Alasan pesanan belum bisa dibayar: stok induk kurang atau rasa habis.
+/// Alasan pesanan belum bisa dibayar, dengan tombol untuk harga lama.
 class _ProblemCard extends ConsumerWidget {
   const _ProblemCard();
 
@@ -154,9 +154,24 @@ class _ProblemCard extends ConsumerWidget {
       color: colors.errorContainer,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Text(
-          ['Belum bisa dibayar:', ...problems].join('\n'),
-          style: TextStyle(color: colors.onErrorContainer),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              ['Belum bisa dibayar:', ...problems].join('\n'),
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+            if (ref.watch(cartHasOldPriceProvider)) ...[
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => showErrors(
+                    context, ref.read(cartProvider.notifier).updatePrices()),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48)),
+                child: const Text('Perbarui harga'),
+              ),
+            ],
+          ],
         ),
       ),
     );

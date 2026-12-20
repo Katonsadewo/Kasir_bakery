@@ -15,8 +15,33 @@ const seedFlavors = <String, List<String>>{
   'Bomboloni Premium': ['Cream cheese', 'Double choco', 'Lotus', 'Pistachio kunafa'],
 };
 
-/// Stok induk dalam urutan tampil, dan jenis satuan yang memakainya.
-const seedStockItems = <String, List<String>>{
+/// Warna gambar rasa awal; semua dari flavorPalette.
+const seedFlavorColors = <String, int>{
+  'Gula halus': 0xFFF7F2E8,
+  'Susu vanila': 0xFFF3DDB3,
+  'Susu coklat': 0xFFC68642,
+  'Original': 0xFFF3DDB3,
+  'Meses coklat': 0xFF4A2C1D,
+  'Meses rainbow': 0xFFF29BB2,
+  'Meses mint': 0xFF8FD3B6,
+  'Lotus': 0xFFC68642,
+  'Kacang': 0xFFE8843C,
+  'Oreo': 0xFF2B2B2B,
+  'Almond': 0xFFF3DDB3,
+  'Keju': 0xFFF2B93B,
+  'Chocomaltine': 0xFF7B4A2E,
+  'Pistacio': 0xFF8DB255,
+  'Vanila': 0xFFF8E08E,
+  'Coklat': 0xFF7B4A2E,
+  'Strawberry': 0xFFD64545,
+  'Cream cheese': 0xFFF7F2E8,
+  'Double choco': 0xFF4A2C1D,
+  'Pistachio kunafa': 0xFF4F7F4B,
+};
+
+/// Kategori awal dalam urutan tampil beserta sub kategorinya. Masing-masing
+/// punya stok induk bernama sama.
+const seedCategories = <String, List<String>>{
   'Donat': ['Donat Klasik', 'Donat Topping'],
   'Bomboloni': ['Bomboloni Classic', 'Bomboloni Premium'],
 };
@@ -51,18 +76,28 @@ Future<void> seedInitialData(AppDatabase db) async {
   final now = nowMs();
   final singleIds = <String, String>{};
 
-  final stockIds = <String, String>{};
+  final categoryIds = <String, String>{};
 
   await db.transaction(() async {
     for (final (i, MapEntry(key: name, value: singles))
-        in seedStockItems.entries.indexed) {
-      final id = menuId('stock', name);
+        in seedCategories.entries.indexed) {
+      final categoryId = menuId('category', name);
       for (final single in singles) {
-        stockIds[single] = id;
+        categoryIds[single] = categoryId;
       }
+      final stockId = menuId('stock', name);
       await db.into(db.stockItems).insert(StockItemsCompanion.insert(
-            id: id,
+            id: stockId,
             name: name,
+            sortOrder: Value(i),
+            createdAt: now,
+            updatedAt: now,
+          ));
+      await db.into(db.categories).insert(CategoriesCompanion.insert(
+            id: categoryId,
+            name: name,
+            stockItemId: Value(stockId),
+            separateTabs: Value(name == 'Donat'),
             sortOrder: Value(i),
             createdAt: now,
             updatedAt: now,
@@ -76,7 +111,7 @@ Future<void> seedInitialData(AppDatabase db) async {
       await db.into(db.products).insert(ProductsCompanion.insert(
             id: id,
             kind: 'single',
-            stockItemId: Value(stockIds[name]!),
+            categoryId: Value(categoryIds[name]!),
             name: name,
             price: price,
             sortOrder: Value(order++),
@@ -90,6 +125,7 @@ Future<void> seedInitialData(AppDatabase db) async {
               id: menuId('flavor', '$name/$flavor'),
               productId: id,
               name: flavor,
+              color: seedFlavorColors[flavor]!,
               sortOrder: Value(f++),
               createdAt: now,
               updatedAt: now,
